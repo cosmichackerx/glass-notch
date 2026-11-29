@@ -1,0 +1,578 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text.Json;
+using GlassNotch.Host.Interop;
+using GlassNotch.Host.Models;
+using GlassNotch.Host.Services;
+
+namespace GlassNotch.Host.UI;
+
+public sealed class NotchApplicationContext : ApplicationContext
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
+    };
+
+    private readonly SettingsService _settingsService;
+    private readonly MediaService _mediaService;
+    private readonly AudioService _audioService;
+    private readonly BluetoothService _bluetoothService;
+    private readonly FullscreenMonitorService _fullscreenService;
+    private readonly TrayDragService _trayDragService;
+
+    private readonly NotchForm _notchForm;
+    private readonly SettingsForm _settingsForm;
+    private readonly NotifyIcon _trayIcon;
+    private readonly ToolStripMenuItem _pauseMenuItem;
+    private readonly EventMessageWindow _messageWindow;
+    private readonly System.Windows.Forms.Timer _pollTimer;
+    private readonly Icon _appIcon;
+
+    private NotchSettings _settings;
+    private SystemTelemetry _telemetry = new();
+    private bool _isPaused;
+    private bool _lastChargingState;
+    private int _lastVolumePercent = -1;
+    private bool _lastMutedState;
+    private int _lastBrightnessPercent = -1;
+    private bool _suppressVolumeAlertOnce;
+    private bool _suppressBrightnessAlertOnce;
+
+    public NotchApplicationContext(string? customConfigDir, string? devUrl, bool openSettingsOnLaunch)
+    {
+        _settingsService = new SettingsService(customConfigDir);
+        _settings = _settingsService.Load();
+
+        _mediaService = new MediaService();
+        _audioService = new AudioService();
+        _bluetoothService = new BluetoothService();
+        _fullscreenService = new FullscreenMonitorService();
+        _trayDragService = new TrayDragService();
+
+        _appIcon = LoadAppIcon();
+
+        _notchForm = new NotchForm(_settingsService.ConfigDirectory, devUrl);
+        _settingsForm = new SettingsForm(_settingsService.ConfigDirectory, devUrl, _appIcon);
+        _messageWindow = new EventMessageWindow();
+
+        _pauseMenuItem = new ToolStripMenuItem("Pause / Hide Notch") { CheckOnClick = true };
+        _pauseMenuItem.Click += (_, _) => SetPaused(_pauseMenuItem.Checked);
+
+        var menu = new ContextMenuStrip();
+        menu.Items.Add($"Toggle Notch ({_settings.Hotkey})", null, (_, _) => BroadcastUiCommand("toggleExpand"));
+        menu.Items.Add(_pauseMenuItem);
+        menu.Items.Add("Settings...", null, async (_, _) => await OpenSettingsAsync());
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Quit Glass Notch", null, (_, _) => ExitApplication());
+
+        _trayIcon = new NotifyIcon
+        {
+            Icon = _appIcon,
+            Text = "Glass Notch",
+            Visible = true,
+            ContextMenuStrip = menu,
+        };
+        _trayIcon.MouseClick += (_, e) =>
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                BroadcastUiCommand("toggleExpand");
+            }
+        };
+
+        _notchForm.FrontendMessageReceived += HandleFrontendMessage;
+        _settingsForm.FrontendMessageReceived += HandleFrontendMessage;
+        _notchForm.FilesDropped += HandleFilesDropped;
+
+        _mediaService.MediaChanged += media => Broadcast("media:update", media);
+        _audioService.VolumeChanged += OnSystemVolumeChanged;
+        _bluetoothService.DeviceConnectionChanged += OnBluetoothConnectionChanged;
+        _messageWindow.HotkeyPressed += () => BroadcastUiCommand("toggleExpand");
+        _messageWindow.PowerStatusChanged += OnSystemPowerChanged;
+
+        _pollTimer = new System.Windows.Forms.Timer { Interval = 1000 };
+        _pollTimer.Tick += (_, _) => RefreshTelemetryAndFullscreen();
+
+        _ = InitializeAsync(openSettingsOnLaunch);
+    }
+
+    private async Task InitializeAsync(bool openSettingsOnLaunch)
+    {
+        RefreshTelemetrySnapshot(initial: true);
+
+        await _notchForm.InitializeAsync();
+        _fullscreenService.RegisterOwnWindow(_notchForm.Handle);
+        _fullscreenService.RegisterOwnWindow(_settingsForm.Handle);
+        _notchForm.UpdateVisualSettings(_settings, _telemetry.WindowsTheme, _telemetry.TransparencyEnabled);
+
+        _ = _messageWindow.RegisterToggleHotkey();
+        _bluetoothService.Start();
+        await _mediaService.InitializeAsync();
+        _pollTimer.Start();
+
+        if (openSettingsOnLaunch)
+        {
+            await OpenSettingsAsync();
+        }
+    }
+
+    private void HandleFrontendMessage(string rawJson)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(rawJson);
+            if (!doc.RootElement.TryGetProperty("type", out var typeProp)) return;
+            var type = typeProp.GetString();
+            if (string.IsNullOrWhiteSpace(type)) return;
+
+            switch (type)
+            {
+                case "ready":
+                    Broadcast("state:snapshot", BuildSnapshot());
+                    break;
+                case "media:playPause":
+                    _ = _mediaService.TogglePlayPauseAsync();
+                    break;
+                case "media:next":
+                    _ = _mediaService.NextAsync();
+                    break;
+                case "media:prev":
+                    _ = _mediaService.PreviousAsync();
+                    break;
+                case "media:seek":
+                    if (doc.RootElement.TryGetProperty("positionSec", out var posProp))
+                    {
+                        _ = _mediaService.SeekAsync(posProp.GetDouble());
+                    }
+                    break;
+                case "volume:set":
+                    if (doc.RootElement.TryGetProperty("percent", out var volProp))
+                    {
+                        _suppressVolumeAlertOnce = true;
+                        _audioService.SetVolume(volProp.GetInt32());
+                        RefreshTelemetrySnapshot(initial: false);
+                    }
+                    break;
+                case "volume:toggleMute":
+                    _suppressVolumeAlertOnce = true;
+                    _audioService.ToggleMute();
+                    RefreshTelemetrySnapshot(initial: false);
+                    break;
+                case "brightness:set":
+                    if (doc.RootElement.TryGetProperty("percent", out var brightProp))
+                    {
+                        _suppressBrightnessAlertOnce = true;
+                        _ = BrightnessService.SetBrightness(brightProp.GetInt32());
+                        RefreshTelemetrySnapshot(initial: false);
+                    }
+                    break;
+                case "settings:save":
+                    if (doc.RootElement.TryGetProperty("settings", out var settingsProp))
+                    {
+                        var incoming = settingsProp.Deserialize<NotchSettings>(JsonOptions);
+                        if (incoming is not null)
+                        {
+                            ApplyNewSettings(_settingsService.Save(incoming));
+                        }
+                    }
+                    break;
+                case "settings:reset":
+                    ApplyNewSettings(_settingsService.Reset());
+                    break;
+                case "settings:open":
+                    _ = OpenSettingsAsync();
+                    break;
+                case "settings:close":
+                    _settingsForm.Hide();
+                    break;
+                case "settings:openFolder":
+                    OpenPathInShell(_settingsService.ConfigDirectory);
+                    break;
+                case "tray:removeItem":
+                    if (doc.RootElement.TryGetProperty("id", out var idProp) && idProp.GetString() is { } id)
+                    {
+                        _trayDragService.RemoveItem(id);
+                        Broadcast("tray:update", _trayDragService.GetItems());
+                    }
+                    break;
+                case "tray:clear":
+                    _trayDragService.Clear();
+                    Broadcast("tray:update", _trayDragService.GetItems());
+                    break;
+                case "tray:openItem":
+                    if (doc.RootElement.TryGetProperty("path", out var pathProp) && pathProp.GetString() is { } path)
+                    {
+                        OpenPathInShell(Path.GetDirectoryName(path) ?? path);
+                    }
+                    break;
+                case "tray:startDrag":
+                    if (doc.RootElement.TryGetProperty("paths", out var pathsProp) && pathsProp.ValueKind == JsonValueKind.Array)
+                    {
+                        var paths = pathsProp.EnumerateArray()
+                            .Select(x => x.GetString())
+                            .Where(x => !string.IsNullOrWhiteSpace(x))
+                            .Cast<string>()
+                            .ToArray();
+                        _notchForm.BeginInvoke(() => _notchForm.StartNativeFileDrag(paths));
+                    }
+                    break;
+                case "window:geometry":
+                    if (doc.RootElement.TryGetProperty("geometry", out var geoProp))
+                    {
+                        var geo = geoProp.Deserialize<NotchGeometryPayload>(JsonOptions);
+                        if (geo is not null)
+                        {
+                            _notchForm.BeginInvoke(() => _notchForm.UpdateGeometry(geo));
+                        }
+                    }
+                    break;
+                case "app:togglePause":
+                    SetPaused(!_isPaused);
+                    break;
+                case "app:quit":
+                    ExitApplication();
+                    break;
+            }
+        }
+        catch
+        {
+            // Ignore malformed bridge payloads safely
+        }
+    }
+
+    private void ApplyNewSettings(NotchSettings updated)
+    {
+        var startupChanged = updated.LaunchAtStartup != _settings.LaunchAtStartup;
+        _settings = updated;
+
+        if (startupChanged)
+        {
+            StartupService.SetLaunchAtStartup(_settings.LaunchAtStartup);
+        }
+
+        _notchForm.UpdateVisualSettings(_settings, _telemetry.WindowsTheme, _telemetry.TransparencyEnabled);
+        _settingsForm.ApplyTheme(_settings, _telemetry.WindowsTheme);
+        Broadcast("settings:update", _settings);
+    }
+
+    private async Task OpenSettingsAsync()
+    {
+        await _settingsForm.EnsureInitializedAsync();
+        _settingsForm.ApplyTheme(_settings, _telemetry.WindowsTheme);
+        _settingsForm.Show();
+        _settingsForm.Activate();
+        Broadcast("state:snapshot", BuildSnapshot());
+    }
+
+    private void SetPaused(bool paused)
+    {
+        _isPaused = paused;
+        _pauseMenuItem.Checked = paused;
+        _notchForm.SetOverlayHidden(paused);
+        BroadcastUiCommand("paused", paused);
+    }
+
+    private void HandleFilesDropped(string[] files)
+    {
+        if (!_settings.Widgets.QuickTray) return;
+        var added = _trayDragService.AddPaths(files);
+        if (added.Count == 0) return;
+
+        Broadcast("tray:update", _trayDragService.GetItems());
+        BroadcastUiCommand("expandTray");
+
+        if (_settings.Alerts.TrayDrop)
+        {
+            PushAlert(new LiveAlert
+            {
+                Id = Guid.NewGuid().ToString("N")[..8],
+                Kind = "tray-drop",
+                Title = $"Added {added.Count} file{(added.Count == 1 ? "" : "s")} to Tray",
+                Subtitle = added[0].Name,
+                IsPositive = true,
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            });
+        }
+    }
+
+    private void OnSystemVolumeChanged(int percent, bool muted)
+    {
+        if (_notchForm.IsDisposed) return;
+        _notchForm.BeginInvoke(() =>
+        {
+            RefreshTelemetrySnapshot(initial: false);
+            if (_suppressVolumeAlertOnce)
+            {
+                _suppressVolumeAlertOnce = false;
+                return;
+            }
+
+            if (_settings.Alerts.Volume && (percent != _lastVolumePercent || muted != _lastMutedState))
+            {
+                _lastVolumePercent = percent;
+                _lastMutedState = muted;
+                PushAlert(new LiveAlert
+                {
+                    Id = Guid.NewGuid().ToString("N")[..8],
+                    Kind = "volume",
+                    Title = muted ? "Audio Muted" : "Volume",
+                    ValuePercent = percent,
+                    IsMuted = muted,
+                    CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                });
+            }
+        });
+    }
+
+    private void OnSystemPowerChanged()
+    {
+        var previousCharging = _lastChargingState;
+        RefreshTelemetrySnapshot(initial: false);
+        if (_settings.Alerts.Power && _telemetry.HasBattery && _telemetry.IsCharging != previousCharging)
+        {
+            PushAlert(new LiveAlert
+            {
+                Id = Guid.NewGuid().ToString("N")[..8],
+                Kind = "power",
+                Title = _telemetry.IsCharging ? "Charger Connected" : "On Battery Power",
+                Subtitle = $"{_telemetry.BatteryPercent}%",
+                IsPositive = _telemetry.IsCharging,
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            });
+        }
+    }
+
+    private void OnBluetoothConnectionChanged(string deviceName, bool connected)
+    {
+        if (!_settings.Alerts.Bluetooth || _notchForm.IsDisposed) return;
+        _notchForm.BeginInvoke(() =>
+        {
+            PushAlert(new LiveAlert
+            {
+                Id = Guid.NewGuid().ToString("N")[..8],
+                Kind = "bluetooth",
+                Title = deviceName,
+                Subtitle = connected ? "Bluetooth Connected" : "Bluetooth Disconnected",
+                IsPositive = connected,
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            });
+        });
+    }
+
+    private void RefreshTelemetryAndFullscreen()
+    {
+        RefreshTelemetrySnapshot(initial: false);
+
+        if (_settings.Alerts.Brightness && _telemetry.SupportsBrightness && _lastBrightnessPercent >= 0 && _telemetry.BrightnessPercent != _lastBrightnessPercent)
+        {
+            if (_suppressBrightnessAlertOnce)
+            {
+                _suppressBrightnessAlertOnce = false;
+            }
+            else
+            {
+                PushAlert(new LiveAlert
+                {
+                    Id = Guid.NewGuid().ToString("N")[..8],
+                    Kind = "brightness",
+                    Title = "Display Brightness",
+                    ValuePercent = _telemetry.BrightnessPercent,
+                    CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                });
+            }
+        }
+        _lastBrightnessPercent = _telemetry.BrightnessPercent;
+
+        if (_mediaService.GetSnapshot().IsPlaying)
+        {
+            _ = _mediaService.RefreshAsync();
+        }
+    }
+
+    private void RefreshTelemetrySnapshot(bool initial)
+    {
+        var (hasBattery, batPct, charging, saver) = PowerNetworkService.ReadPowerStatus();
+        var (wifiConn, wifiSsid, wifiSig) = PowerNetworkService.ReadWifiStatus();
+        var (volPct, muted) = _audioService.GetVolume();
+        var (supportsBright, brightPct) = BrightnessService.ReadBrightness();
+        var (winTheme, transEnabled) = PowerNetworkService.ReadPersonalization();
+        var monitors = PowerNetworkService.EnumerateMonitors();
+        var fullscreenBlocked = _settings.AutoHideFullscreen && _fullscreenService.IsFullscreenActive(_notchForm.GetTargetMonitorHandle());
+
+        if (initial)
+        {
+            _lastChargingState = charging;
+            _lastVolumePercent = volPct;
+            _lastMutedState = muted;
+            _lastBrightnessPercent = brightPct;
+        }
+        else
+        {
+            _lastChargingState = charging;
+        }
+
+        _telemetry = new SystemTelemetry
+        {
+            HasBattery = hasBattery,
+            BatteryPercent = batPct,
+            IsCharging = charging,
+            IsBatterySaver = saver,
+            WifiConnected = wifiConn,
+            WifiSsid = wifiSsid,
+            WifiSignal = wifiSig,
+            VolumePercent = volPct,
+            IsMuted = muted,
+            SupportsBrightness = supportsBright,
+            BrightnessPercent = brightPct,
+            Monitors = monitors,
+            IsFullscreenBlocked = fullscreenBlocked,
+            WindowsTheme = winTheme,
+            IsWindows11 = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000),
+            TransparencyEnabled = transEnabled,
+        };
+
+        _notchForm.SetOverlayHidden(_isPaused || fullscreenBlocked);
+        Broadcast("telemetry:update", _telemetry);
+    }
+
+    private AppSnapshot BuildSnapshot() => new()
+    {
+        Settings = _settings,
+        Media = _mediaService.GetSnapshot(),
+        Telemetry = _telemetry,
+        TrayItems = _trayDragService.GetItems(),
+        IsPaused = _isPaused,
+        ConfigDir = _settingsService.ConfigDirectory,
+        AppVersion = "1.0.0",
+    };
+
+    private void PushAlert(LiveAlert alert) => Broadcast("alert:push", alert);
+
+    private void BroadcastUiCommand(string action, bool? value = null)
+    {
+        var json = JsonSerializer.Serialize(
+            new HostEnvelope<object>("ui:command", new { action, value }),
+            JsonOptions);
+        _notchForm.SendEventJson(json);
+    }
+
+    private void Broadcast<T>(string type, T payload)
+    {
+        var json = JsonSerializer.Serialize(new HostEnvelope<T>(type, payload), JsonOptions);
+        _notchForm.SendEventJson(json);
+        _settingsForm.SendEventJson(json);
+    }
+
+    private static void OpenPathInShell(string path)
+    {
+        try
+        {
+            if (Directory.Exists(path) || File.Exists(path))
+            {
+                _ = Process.Start(new ProcessStartInfo
+                {
+                    FileName = path,
+                    UseShellExecute = true,
+                });
+            }
+        }
+        catch
+        {
+            // Ignore shell launch failures
+        }
+    }
+
+    private static Icon LoadAppIcon()
+    {
+        try
+        {
+            var localPath = Path.Combine(AppContext.BaseDirectory, "glass-notch.ico");
+            if (File.Exists(localPath))
+            {
+                return new Icon(localPath);
+            }
+
+            var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("GlassNotch.Assets.glass-notch.ico");
+            if (stream is not null)
+            {
+                return new Icon(stream);
+            }
+        }
+        catch
+        {
+            // Fall back to generated glass pill icon
+        }
+
+        using var bmp = new Bitmap(32, 32);
+        using (var g = Graphics.FromImage(bmp))
+        {
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            g.Clear(Color.Transparent);
+            using var pillBrush = new SolidBrush(Color.FromArgb(235, 14, 18, 28));
+            using var borderPen = new Pen(Color.FromArgb(200, 56, 189, 248), 2f);
+            g.FillRectangle(pillBrush, 3, 9, 26, 14);
+            g.DrawRectangle(borderPen, 3, 9, 26, 14);
+            using var dotBrush = new SolidBrush(Color.FromArgb(255, 56, 189, 248));
+            g.FillEllipse(dotBrush, 7, 13, 6, 6);
+        }
+        return Icon.FromHandle(bmp.GetHicon());
+    }
+
+    private void ExitApplication()
+    {
+        _pollTimer.Stop();
+        _trayIcon.Visible = false;
+        _trayIcon.Dispose();
+        _messageWindow.Dispose();
+        _bluetoothService.Dispose();
+        _audioService.Dispose();
+        _mediaService.Dispose();
+        _settingsForm.Dispose();
+        _notchForm.Dispose();
+        ExitThread();
+    }
+
+    private sealed class EventMessageWindow : NativeWindow, IDisposable
+    {
+        private const int HotkeyId = 0x474E; // 'GN'
+
+        public event Action? HotkeyPressed;
+        public event Action? PowerStatusChanged;
+
+        public EventMessageWindow()
+        {
+            CreateHandle(new CreateParams());
+        }
+
+        public bool RegisterToggleHotkey()
+        {
+            const uint vkN = 0x4E;
+            return NativeMethods.RegisterHotKey(
+                Handle,
+                HotkeyId,
+                NativeMethods.MOD_CONTROL | NativeMethods.MOD_ALT | NativeMethods.MOD_NOREPEAT,
+                vkN);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            if (m.Msg == NativeMethods.WM_HOTKEY && m.WParam.ToInt32() == HotkeyId)
+            {
+                HotkeyPressed?.Invoke();
+            }
+            else if (m.Msg == NativeMethods.WM_POWERBROADCAST && m.WParam.ToInt32() == NativeMethods.PBT_APMPOWERSTATUSCHANGE)
+            {
+                PowerStatusChanged?.Invoke();
+            }
+            base.WndProc(ref m);
+        }
+
+        public void Dispose()
+        {
+            _ = NativeMethods.UnregisterHotKey(Handle, HotkeyId);
+            DestroyHandle();
+        }
+    }
+}

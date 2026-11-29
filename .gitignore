@@ -1,0 +1,25 @@
+# Dependencies & build artifacts
+node_modules/
+dist/
+dist-ui/
+.nuget/
+.tools/
+coverage/
+*.log
+
+# .NET build output
+native/**/bin/
+native/**/obj/
+native/**/*.user
+native/**/*.suo
+
+# Installer / release binaries
+release/
+*.exe
+*.msi
+*.zip
+
+# IDE & OS files
+.vscode/
+.DS_Store
+Thumbs.db

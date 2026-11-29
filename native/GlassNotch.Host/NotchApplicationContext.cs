@@ -83,7 +83,9 @@ public sealed class NotchApplicationContext : ApplicationContext
         };
 
         _notchForm.FrontendMessageReceived += HandleFrontendMessage;
+        _notchForm.NavigationReady += () => Broadcast("state:snapshot", BuildSnapshot());
         _settingsForm.FrontendMessageReceived += HandleFrontendMessage;
+        _settingsForm.NavigationReady += () => Broadcast("state:snapshot", BuildSnapshot());
         _notchForm.FilesDropped += HandleFilesDropped;
 
         _mediaService.MediaChanged += media => Broadcast("media:update", media);

@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using Microsoft.Web.WebView2.Core;
 
 namespace GlassNotch.Host.Services;
@@ -7,6 +8,29 @@ public static class WebViewAssetHelper
 {
     public const string VirtualHostOrigin = "https://app.glassnotch.local";
     private const string ResourcePrefix = "GlassNotch.UI.";
+
+    public static string UnwrapWebMessageJson(string rawJson)
+    {
+        if (string.IsNullOrWhiteSpace(rawJson))
+        {
+            return "{}";
+        }
+
+        var trimmed = rawJson.Trim();
+        if (trimmed.StartsWith('"'))
+        {
+            try
+            {
+                return JsonSerializer.Deserialize<string>(trimmed) ?? trimmed;
+            }
+            catch
+            {
+                return trimmed;
+            }
+        }
+
+        return trimmed;
+    }
 
     public static async Task<CoreWebView2Environment> CreateEnvironmentAsync(string configDir)
     {

@@ -13,8 +13,8 @@ public static class GeometryHelper
         int logicalTopOffset)
     {
         var scale = Math.Clamp(dpiScale, 1.0, 3.0);
-        var physicalWidth = Math.Max(48, (int)Math.Round(logicalWidth * scale));
-        var physicalHeight = Math.Max(20, (int)Math.Round(logicalHeight * scale));
+        var physicalWidth = Math.Max(48, (int)Math.Ceiling(logicalWidth * scale));
+        var physicalHeight = Math.Max(20, (int)Math.Ceiling(logicalHeight * scale));
         var physicalOffset = (int)Math.Round(logicalTopOffset * scale);
 
         var x = monitorBounds.Left + (monitorBounds.Width - physicalWidth) / 2;

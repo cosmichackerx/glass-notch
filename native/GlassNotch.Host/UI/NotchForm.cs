@@ -1,5 +1,4 @@
 using System.Drawing;
-using System.Runtime.InteropServices;
 using GlassNotch.Host.Interop;
 using GlassNotch.Host.Models;
 using GlassNotch.Host.Services;
@@ -12,16 +11,27 @@ public sealed class NotchForm : Form
 {
     public event Action<string>? FrontendMessageReceived;
     public event Action<string[]>? FilesDropped;
+    public event Action? NavigationReady;
 
     private readonly WebView2 _webView;
     private readonly BackdropWindow _backdrop;
     private readonly string _configDir;
     private readonly string? _devUrl;
+    private readonly System.Windows.Forms.Timer _animTimer;
+    private readonly System.Windows.Forms.Timer _shrinkTimer;
+
     private bool _webViewReady;
     private NotchGeometryPayload _currentGeometry = new();
     private NotchSettings _currentSettings = new();
     private string _effectiveTheme = "dark";
     private bool _transparencyEnabled = true;
+
+    private Rectangle _animStartBounds;
+    private Rectangle _animTargetBounds;
+    private int _animStartRadius;
+    private int _animTargetRadius;
+    private long _animStartTick;
+    private const int AnimDurationMs = 220;
 
     public NotchForm(string configDir, string? devUrl)
     {
@@ -34,7 +44,7 @@ public sealed class NotchForm : Form
         StartPosition = FormStartPosition.Manual;
         BackColor = Color.Black;
         AllowDrop = true;
-        SetStyle(ControlStyles.Selectable, false);
+        SetStyle(ControlStyles.Selectable | ControlStyles.ResizeRedraw, false);
 
         _backdrop = new BackdropWindow();
 
@@ -45,6 +55,16 @@ public sealed class NotchForm : Form
             AllowExternalDrop = true,
         };
         Controls.Add(_webView);
+
+        _animTimer = new System.Windows.Forms.Timer { Interval = 16 };
+        _animTimer.Tick += OnAnimationTick;
+
+        _shrinkTimer = new System.Windows.Forms.Timer { Interval = 260 };
+        _shrinkTimer.Tick += (_, _) =>
+        {
+            _shrinkTimer.Stop();
+            ApplyOverlayBoundsImmediate(_animTargetBounds, _animTargetRadius);
+        };
 
         DragEnter += OnDragEnter;
         DragDrop += OnDragDrop;
@@ -64,6 +84,17 @@ public sealed class NotchForm : Form
         }
     }
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        NativeMethods.ExtendFrameFullGlass(Handle);
+    }
+
+    protected override void OnPaintBackground(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Color.FromArgb(0, 0, 0, 0));
+    }
+
     protected override void WndProc(ref Message m)
     {
         if (m.Msg == NativeMethods.WM_MOUSEACTIVATE)
@@ -77,7 +108,7 @@ public sealed class NotchForm : Form
     public async Task InitializeAsync()
     {
         _backdrop.Show();
-        ApplyPlacementAndRegion();
+        ApplyPlacementAndRegion(animate: false);
 
         var env = await WebViewAssetHelper.CreateEnvironmentAsync(_configDir);
         await _webView.EnsureCoreWebView2Async(env);
@@ -88,7 +119,18 @@ public sealed class NotchForm : Form
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.IsZoomControlEnabled = false;
         core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
-        core.WebMessageReceived += (_, args) => FrontendMessageReceived?.Invoke(args.WebMessageAsJson);
+        core.WebMessageReceived += (_, args) =>
+        {
+            var payload = WebViewAssetHelper.UnwrapWebMessageJson(args.WebMessageAsJson);
+            FrontendMessageReceived?.Invoke(payload);
+        };
+        core.NavigationCompleted += (_, args) =>
+        {
+            if (args.IsSuccess)
+            {
+                NavigationReady?.Invoke();
+            }
+        };
 
         _webViewReady = true;
         WebViewAssetHelper.ConfigureWebViewAssets(core, _devUrl, string.Empty);
@@ -118,19 +160,21 @@ public sealed class NotchForm : Form
         _currentSettings = settings;
         _effectiveTheme = settings.Theme == "auto" ? windowsTheme : settings.Theme;
         _transparencyEnabled = transparencyEnabled;
-        ApplyPlacementAndRegion();
+        ApplyPlacementAndRegion(animate: false);
     }
 
     public void UpdateGeometry(NotchGeometryPayload geometry)
     {
         _currentGeometry = geometry;
-        ApplyPlacementAndRegion();
+        ApplyPlacementAndRegion(animate: !_currentSettings.ReducedMotion);
     }
 
     public void SetOverlayHidden(bool hidden)
     {
         if (hidden)
         {
+            _animTimer.Stop();
+            _shrinkTimer.Stop();
             if (Visible) Hide();
             if (_backdrop.Visible) _backdrop.Hide();
             return;
@@ -202,7 +246,7 @@ public sealed class NotchForm : Form
         return 1.0;
     }
 
-    private void ApplyPlacementAndRegion()
+    private void ApplyPlacementAndRegion(bool animate)
     {
         if (!_currentGeometry.Visible)
         {
@@ -212,23 +256,103 @@ public sealed class NotchForm : Form
 
         var screen = GetTargetScreen();
         var dpiScale = GetScreenDpiScale(screen);
-        var bounds = GeometryHelper.ComputeNotchBounds(
+        var targetBounds = GeometryHelper.ComputeNotchBounds(
             screen.Bounds,
             dpiScale,
             _currentGeometry.Width,
             _currentGeometry.Height,
             _currentSettings.TopOffsetPx);
+        var targetRadius = GeometryHelper.ScaleRadius(dpiScale, _currentGeometry.Radius);
 
-        var radiusPx = GeometryHelper.ScaleRadius(dpiScale, _currentGeometry.Radius);
+        ApplyBackdropPolicy();
 
+        if (!animate || Bounds.Width < 10 || Bounds.Height < 10)
+        {
+            _animTimer.Stop();
+            _shrinkTimer.Stop();
+            _animStartRadius = targetRadius;
+            ApplyOverlayBoundsImmediate(targetBounds, targetRadius);
+            ApplyBackdropBoundsImmediate(targetBounds, targetRadius);
+            return;
+        }
+
+        var isGrowing = targetBounds.Width > Bounds.Width || targetBounds.Height > Bounds.Height;
+        _animStartBounds = _backdrop.Bounds.Width > 0 ? _backdrop.Bounds : Bounds;
+        _animTargetBounds = targetBounds;
+        _animStartRadius = _animStartRadius > 0 ? _animStartRadius : targetRadius;
+        _animTargetRadius = targetRadius;
+        _animStartTick = Environment.TickCount64;
+
+        if (isGrowing)
+        {
+            _shrinkTimer.Stop();
+            ApplyOverlayBoundsImmediate(targetBounds, targetRadius);
+        }
+        else
+        {
+            // Keep overlay spacious during collapse so Framer Motion finishes smoothly before tightening click-through
+            _shrinkTimer.Stop();
+            _shrinkTimer.Start();
+        }
+
+        _animTimer.Start();
+    }
+
+    private void OnAnimationTick(object? sender, EventArgs e)
+    {
+        var elapsed = (double)(Environment.TickCount64 - _animStartTick);
+        var t = Math.Clamp(elapsed / AnimDurationMs, 0.0, 1.0);
+        var eased = 1.0 - Math.Pow(1.0 - t, 3.0);
+
+        var w = (int)Math.Round(_animStartBounds.Width + (_animTargetBounds.Width - _animStartBounds.Width) * eased);
+        var h = (int)Math.Round(_animStartBounds.Height + (_animTargetBounds.Height - _animStartBounds.Height) * eased);
+        var x = (int)Math.Round(_animStartBounds.X + (_animTargetBounds.X - _animStartBounds.X) * eased);
+        var y = (int)Math.Round(_animStartBounds.Y + (_animTargetBounds.Y - _animStartBounds.Y) * eased);
+        var r = (int)Math.Round(_animStartRadius + (_animTargetRadius - _animStartRadius) * eased);
+
+        ApplyBackdropBoundsImmediate(new Rectangle(x, y, w, h), r);
+
+        if (t >= 1.0)
+        {
+            _animTimer.Stop();
+            _animStartRadius = _animTargetRadius;
+        }
+    }
+
+    private void ApplyOverlayBoundsImmediate(Rectangle bounds, int radiusPx)
+    {
         Bounds = bounds;
+        ApplyRoundedRegion(Handle, bounds.Width, bounds.Height, radiusPx, insetPx: 0);
+
+        _ = NativeMethods.SetWindowPos(
+            Handle,
+            NativeMethods.HWND_TOPMOST,
+            bounds.X,
+            bounds.Y,
+            bounds.Width,
+            bounds.Height,
+            NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+    }
+
+    private void ApplyBackdropBoundsImmediate(Rectangle bounds, int radiusPx)
+    {
         _backdrop.Bounds = bounds;
+        ApplyRoundedRegion(_backdrop.Handle, bounds.Width, bounds.Height, radiusPx, insetPx: 1);
 
-        ApplyRoundedRegion(Handle, bounds.Width, bounds.Height, radiusPx);
-        ApplyRoundedRegion(_backdrop.Handle, bounds.Width, bounds.Height, radiusPx);
+        _ = NativeMethods.SetWindowPos(
+            _backdrop.Handle,
+            Handle,
+            bounds.X,
+            bounds.Y,
+            bounds.Width,
+            bounds.Height,
+            NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
+    }
 
+    private void ApplyBackdropPolicy()
+    {
         var isDark = _effectiveTheme != "light";
-        var blurAlpha = (byte)Math.Clamp((int)Math.Round(120 + (_currentSettings.BlurIntensity / 100.0) * 90), 80, 230);
+        var blurAlpha = (byte)Math.Clamp((int)Math.Round(110 + (_currentSettings.BlurIntensity / 100.0) * 90), 80, 220);
         uint abgrTint = isDark
             ? ((uint)blurAlpha << 24) | 0x0016110Eu
             : ((uint)blurAlpha << 24) | 0x00FAF6F2u;
@@ -246,32 +370,16 @@ public sealed class NotchForm : Form
         {
             NativeMethods.ApplyAcrylicPolicy(_backdrop.Handle, NativeMethods.ACCENT_DISABLED, 0);
         }
-
-        // Keep WebView2 overlay immediately above Acrylic backdrop, both TOPMOST & NOACTIVATE
-        _ = NativeMethods.SetWindowPos(
-            Handle,
-            NativeMethods.HWND_TOPMOST,
-            bounds.X,
-            bounds.Y,
-            bounds.Width,
-            bounds.Height,
-            NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
-
-        _ = NativeMethods.SetWindowPos(
-            _backdrop.Handle,
-            Handle,
-            bounds.X,
-            bounds.Y,
-            bounds.Width,
-            bounds.Height,
-            NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
     }
 
-    private static void ApplyRoundedRegion(IntPtr hwnd, int width, int height, int radius)
+    private static void ApplyRoundedRegion(IntPtr hwnd, int width, int height, int radius, int insetPx)
     {
-        if (hwnd == IntPtr.Zero) return;
-        var diameter = Math.Min(Math.Min(width, height), radius * 2);
-        var rgn = NativeMethods.CreateRoundRectRgn(0, 0, width + 1, height + 1, diameter, diameter);
+        if (hwnd == IntPtr.Zero || width <= 4 || height <= 4) return;
+        var w = Math.Max(4, width - insetPx * 2);
+        var h = Math.Max(4, height - insetPx * 2);
+        var r = Math.Max(2, radius - insetPx);
+        var diameter = Math.Min(Math.Min(w, h), r * 2);
+        var rgn = NativeMethods.CreateRoundRectRgn(insetPx, insetPx, width - insetPx, height - insetPx, diameter, diameter);
         if (rgn == IntPtr.Zero) return;
         if (NativeMethods.SetWindowRgn(hwnd, rgn, true) == 0)
         {
@@ -299,6 +407,8 @@ public sealed class NotchForm : Form
     {
         if (disposing)
         {
+            _animTimer.Dispose();
+            _shrinkTimer.Dispose();
             _backdrop.Dispose();
             _webView.Dispose();
         }
@@ -313,11 +423,22 @@ public sealed class NotchForm : Form
             ShowInTaskbar = false;
             TopMost = true;
             StartPosition = FormStartPosition.Manual;
-            BackColor = Color.FromArgb(14, 16, 22);
+            BackColor = Color.Black;
             SetStyle(ControlStyles.Selectable, false);
         }
 
         protected override bool ShowWithoutActivation => true;
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            NativeMethods.ExtendFrameFullGlass(Handle);
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Color.FromArgb(0, 0, 0, 0));
+        }
 
         protected override CreateParams CreateParams
         {

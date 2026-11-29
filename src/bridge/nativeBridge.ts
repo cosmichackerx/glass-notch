@@ -137,7 +137,7 @@ export const SAMPLE_TRAY_ITEMS: TrayFileItem[] = [
   },
 ];
 
-export function createInitialSnapshot(): AppSnapshot {
+export function createInitialPreviewSnapshot(): AppSnapshot {
   return {
     settings: { ...DEFAULT_SETTINGS, widgets: { ...DEFAULT_SETTINGS.widgets }, alerts: { ...DEFAULT_SETTINGS.alerts } },
     media: { ...SAMPLE_MEDIA },
@@ -148,3 +148,24 @@ export function createInitialSnapshot(): AppSnapshot {
     appVersion: '1.0.0',
   };
 }
+
+export function createInitialNativeSnapshot(): AppSnapshot {
+  return {
+    settings: { ...DEFAULT_SETTINGS, widgets: { ...DEFAULT_SETTINGS.widgets }, alerts: { ...DEFAULT_SETTINGS.alerts } },
+    media: { ...EMPTY_MEDIA },
+    telemetry: {
+      ...INITIAL_PREVIEW_TELEMETRY,
+      hasBattery: false,
+      wifiConnected: false,
+      wifiSsid: '',
+      wifiSignal: 0,
+      supportsBrightness: false,
+    },
+    trayItems: [],
+    isPaused: false,
+    configDir: '%APPDATA%\\GlassNotch',
+    appVersion: '1.0.0',
+  };
+}
+
+export const createInitialSnapshot = createInitialPreviewSnapshot;

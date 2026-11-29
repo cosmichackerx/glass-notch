@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AlertKind, AppSnapshot, HostCommand, HostEvent, LiveAlert, NotchSettings, TrayFileItem } from './types/ipc';
 import {
-  createInitialSnapshot,
+  createInitialNativeSnapshot,
+  createInitialPreviewSnapshot,
   EMPTY_MEDIA,
   isWebView2Host,
   SAMPLE_MEDIA,
@@ -18,7 +19,9 @@ export function App() {
   const nativeHost = useMemo(() => isWebView2Host(), []);
   const isSettingsRoute = useMemo(() => window.location.hash.startsWith('#/settings'), []);
 
-  const [snapshot, setSnapshot] = useState<AppSnapshot>(() => createInitialSnapshot());
+  const [snapshot, setSnapshot] = useState<AppSnapshot>(() =>
+    nativeHost ? createInitialNativeSnapshot() : createInitialPreviewSnapshot()
+  );
   const [activeAlert, setActiveAlert] = useState<LiveAlert | null>(null);
   const alertTimeoutRef = useRef<number | null>(null);
 

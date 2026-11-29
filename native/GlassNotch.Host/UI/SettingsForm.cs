@@ -10,6 +10,7 @@ namespace GlassNotch.Host.UI;
 public sealed class SettingsForm : Form
 {
     public event Action<string>? FrontendMessageReceived;
+    public event Action? NavigationReady;
 
     private readonly WebView2 _webView;
     private readonly string _configDir;
@@ -60,7 +61,18 @@ public sealed class SettingsForm : Form
         core.Settings.AreDevToolsEnabled = !string.IsNullOrWhiteSpace(_devUrl);
         core.Settings.IsStatusBarEnabled = false;
         core.MemoryUsageTargetLevel = CoreWebView2MemoryUsageTargetLevel.Low;
-        core.WebMessageReceived += (_, args) => FrontendMessageReceived?.Invoke(args.WebMessageAsJson);
+        core.WebMessageReceived += (_, args) =>
+        {
+            var payload = WebViewAssetHelper.UnwrapWebMessageJson(args.WebMessageAsJson);
+            FrontendMessageReceived?.Invoke(payload);
+        };
+        core.NavigationCompleted += (_, args) =>
+        {
+            if (args.IsSuccess)
+            {
+                NavigationReady?.Invoke();
+            }
+        };
 
         _webViewReady = true;
         WebViewAssetHelper.ConfigureWebViewAssets(core, _devUrl, "#/settings");

@@ -115,6 +115,16 @@ public sealed class HostServicesTests : IDisposable
         Assert.Equal("text/css; charset=utf-8", WebViewAssetHelper.GetMimeType("assets/index.css"));
     }
 
+    [Fact]
+    public void WebViewAssetHelper_UnwrapsDoubleEncodedAndDirectWebMessages()
+    {
+        const string direct = "{\"type\":\"ready\"}";
+        const string doubleEncoded = "\"{\\\"type\\\":\\\"ready\\\"}\"";
+
+        Assert.Equal(direct, WebViewAssetHelper.UnwrapWebMessageJson(direct));
+        Assert.Equal(direct, WebViewAssetHelper.UnwrapWebMessageJson(doubleEncoded));
+    }
+
     public void Dispose()
     {
         try

@@ -13,6 +13,17 @@ public sealed partial class SettingsService
         WriteIndented = true,
     };
 
+    private static readonly HashSet<string> ValidThemes = new(StringComparer.Ordinal)
+    {
+        "dark",
+        "light",
+        "auto",
+        "aurora",
+        "emerald-mist",
+        "crimson-velvet",
+        "high-contrast",
+    };
+
     public string ConfigDirectory { get; }
     public string SettingsFilePath => Path.Combine(ConfigDirectory, "settings.json");
 
@@ -40,7 +51,7 @@ public sealed partial class SettingsService
             if (!File.Exists(SettingsFilePath))
             {
                 var defaults = new NotchSettings();
-                Save(defaults);
+                _ = Save(defaults);
                 return defaults;
             }
 
@@ -84,17 +95,23 @@ public sealed partial class SettingsService
             return new NotchSettings();
         }
 
-        var theme = input.Theme is "dark" or "light" or "auto" ? input.Theme : "dark";
+        var theme = input.Theme is not null && ValidThemes.Contains(input.Theme) ? input.Theme : "dark";
         var size = input.Size is "compact" or "standard" or "large" ? input.Size : "standard";
         var expandMode = input.ExpandMode is "hover-and-click" or "click-only" ? input.ExpandMode : "hover-and-click";
         var timeFormat = input.TimeFormat is "24h" or "12h" ? input.TimeFormat : "24h";
+        var motionSpeed = input.MotionSpeed is "slow" or "balanced" or "snappy" ? input.MotionSpeed : "slow";
+        var equalizerPlacement = input.EqualizerPlacement is "outside" or "inside" or "off" ? input.EqualizerPlacement : "outside";
+        var textScale = input.TextScale is "normal" or "large" ? input.TextScale : "normal";
         var accent = HexColorRegex().IsMatch(input.AccentColor ?? string.Empty)
             ? input.AccentColor!.Trim().ToUpperInvariant()
             : "#38BDF8";
+        var scratchpad = input.Scratchpad is not null
+            ? (input.Scratchpad.Length > 2000 ? input.Scratchpad[..2000] : input.Scratchpad)
+            : string.Empty;
 
         return new NotchSettings
         {
-            Version = 1,
+            Version = 2,
             Theme = theme,
             BlurIntensity = Math.Clamp(input.BlurIntensity, 0, 100),
             AccentColor = accent,
@@ -103,11 +120,16 @@ public sealed partial class SettingsService
             MonitorIndex = Math.Max(0, input.MonitorIndex),
             AutoHideFullscreen = input.AutoHideFullscreen,
             ExpandMode = expandMode,
-            HoverDelayMs = Math.Clamp(input.HoverDelayMs, 60, 400),
+            HoverDelayMs = Math.Clamp(input.HoverDelayMs, 60, 500),
+            MotionSpeed = motionSpeed,
+            EqualizerPlacement = equalizerPlacement,
+            ImmersiveGlow = input.ImmersiveGlow,
+            TextScale = textScale,
             LaunchAtStartup = input.LaunchAtStartup,
             ReducedMotion = input.ReducedMotion,
             TimeFormat = timeFormat,
             Hotkey = string.IsNullOrWhiteSpace(input.Hotkey) ? "Ctrl+Alt+N" : input.Hotkey.Trim(),
+            Scratchpad = scratchpad,
             Widgets = input.Widgets ?? new WidgetToggles(),
             Alerts = input.Alerts ?? new AlertToggles(),
         };

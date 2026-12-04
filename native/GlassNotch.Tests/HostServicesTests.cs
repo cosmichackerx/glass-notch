@@ -22,19 +22,42 @@ public sealed class HostServicesTests : IDisposable
 
         var updated = loadedDefault with
         {
-            Theme = "light",
+            Theme = "aurora",
             BlurIntensity = 92,
             AccentColor = "#a78bfa",
             TopOffsetPx = 14,
+            MotionSpeed = "balanced",
+            EqualizerPlacement = "inside",
         };
         var saved = svc.Save(updated);
         Assert.Equal("#A78BFA", saved.AccentColor);
 
         var reloaded = svc.Load();
-        Assert.Equal("light", reloaded.Theme);
+        Assert.Equal("aurora", reloaded.Theme);
         Assert.Equal(92, reloaded.BlurIntensity);
         Assert.Equal("#A78BFA", reloaded.AccentColor);
         Assert.Equal(14, reloaded.TopOffsetPx);
+        Assert.Equal("balanced", reloaded.MotionSpeed);
+        Assert.Equal("inside", reloaded.EqualizerPlacement);
+    }
+
+    [Fact]
+    public void ClipboardService_DeduplicatesAndTruncatesPreviews()
+    {
+        var clips = new ClipboardService();
+        Assert.True(clips.CaptureText("   Hello   world\nfrom   Windows   "));
+        Assert.False(clips.CaptureText("   Hello   world\nfrom   Windows   "));
+        Assert.True(clips.CaptureText(new string('x', 120)));
+
+        var list = clips.GetItems();
+        Assert.Equal(2, list.Count);
+        Assert.EndsWith("...", list[0].Preview, StringComparison.Ordinal);
+        Assert.Equal("Hello world from Windows", list[1].Preview);
+
+        clips.DeleteItem(list[0].Id);
+        Assert.Single(clips.GetItems());
+        clips.Clear();
+        Assert.Empty(clips.GetItems());
     }
 
     [Fact]

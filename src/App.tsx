@@ -32,7 +32,7 @@ export function App() {
     setActiveAlert(alert);
     alertTimeoutRef.current = window.setTimeout(() => {
       setActiveAlert(null);
-    }, 2600);
+    }, 3000);
   }, []);
 
   useEffect(() => {
@@ -58,6 +58,9 @@ export function App() {
         case 'tray:update':
           setSnapshot((prev) => ({ ...prev, trayItems: event.payload }));
           break;
+        case 'clipboard:update':
+          setSnapshot((prev) => ({ ...prev, clipboardItems: event.payload }));
+          break;
         case 'alert:push':
           pushAlert(event.payload);
           break;
@@ -80,7 +83,6 @@ export function App() {
     };
   }, [nativeHost, pushAlert]);
 
-  // Browser preview playback tick simulation
   useEffect(() => {
     if (nativeHost) return;
     const id = window.setInterval(() => {
@@ -105,11 +107,15 @@ export function App() {
         sendHostCommand(cmd);
         if (cmd.type === 'settings:save') {
           setSnapshot((prev) => ({ ...prev, settings: normalizeSettings(cmd.settings) }));
+        } else if (cmd.type === 'scratchpad:save') {
+          setSnapshot((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, scratchpad: cmd.text },
+          }));
         }
         return;
       }
 
-      // Local interactive preview state updates
       switch (cmd.type) {
         case 'media:playPause':
           setSnapshot((prev) => ({
@@ -129,6 +135,16 @@ export function App() {
             ...prev,
             media: { ...prev.media, positionSec: cmd.positionSec },
           }));
+          break;
+        case 'media:copyTrack':
+          pushAlert({
+            id: String(Date.now()),
+            kind: 'clipboard',
+            title: 'Track Copied',
+            subtitle: snapshot.media.title,
+            isPositive: true,
+            createdAt: Date.now(),
+          });
           break;
         case 'volume:set':
           setSnapshot((prev) => ({
@@ -154,6 +170,12 @@ export function App() {
         case 'settings:reset':
           setSnapshot((prev) => ({ ...prev, settings: { ...DEFAULT_SETTINGS } }));
           break;
+        case 'scratchpad:save':
+          setSnapshot((prev) => ({
+            ...prev,
+            settings: { ...prev.settings, scratchpad: cmd.text },
+          }));
+          break;
         case 'tray:removeItem':
           setSnapshot((prev) => ({
             ...prev,
@@ -172,9 +194,38 @@ export function App() {
             createdAt: Date.now(),
           });
           break;
+        case 'clipboard:copy':
+          pushAlert({
+            id: String(Date.now()),
+            kind: 'clipboard',
+            title: 'Copied to Clipboard',
+            subtitle: cmd.text,
+            isPositive: true,
+            createdAt: Date.now(),
+          });
+          break;
+        case 'clipboard:delete':
+          setSnapshot((prev) => ({
+            ...prev,
+            clipboardItems: prev.clipboardItems.filter((item) => item.id !== cmd.id),
+          }));
+          break;
+        case 'clipboard:clear':
+          setSnapshot((prev) => ({ ...prev, clipboardItems: [] }));
+          break;
+        case 'tools:snip':
+          pushAlert({
+            id: String(Date.now()),
+            kind: 'tray-drop',
+            title: 'Screen Snip Ready',
+            subtitle: 'Launches Windows Snipping Tool (Win+Shift+S)',
+            isPositive: true,
+            createdAt: Date.now(),
+          });
+          break;
       }
     },
-    [nativeHost, pushAlert]
+    [nativeHost, pushAlert, snapshot.media.title]
   );
 
   const handlePreviewTriggerAlert = useCallback(
@@ -219,6 +270,14 @@ export function App() {
           kind: 'tray-drop',
           title: 'Added to Quick Tray',
           subtitle: '2 files ready to drag anywhere',
+          isPositive: true,
+          createdAt: nowMs,
+        },
+        clipboard: {
+          id: String(nowMs),
+          kind: 'clipboard',
+          title: 'Copied to Clipboard',
+          subtitle: 'Snippet saved to Clips',
           isPositive: true,
           createdAt: nowMs,
         },

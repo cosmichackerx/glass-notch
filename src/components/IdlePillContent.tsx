@@ -1,7 +1,7 @@
-import { Battery, BatteryCharging, Disc3, FolderArchive, Timer, Wifi, WifiOff } from 'lucide-react';
+import { Battery, BatteryCharging, Disc3, FolderArchive, Wifi, WifiOff } from 'lucide-react';
 import { motion } from 'framer-motion';
 import type { EffectiveTheme, MediaState, NotchSettings, SystemTelemetry } from '../types/ipc';
-import { formatClock, formatDuration } from '../utils/formatters';
+import { formatClock, getMotionDurationSec } from '../utils/formatters';
 import { AudioEqualizer } from './AudioEqualizer';
 
 interface IdlePillContentProps {
@@ -12,8 +12,6 @@ interface IdlePillContentProps {
   trayCount: number;
   isHoverPeek: boolean;
   now: Date;
-  timerSeconds: number;
-  showTimerBadge: boolean;
   onQuickPlayPause: (e: React.MouseEvent) => void;
 }
 
@@ -25,14 +23,13 @@ export function IdlePillContent({
   trayCount,
   isHoverPeek,
   now,
-  timerSeconds,
-  showTimerBadge,
   onQuickPlayPause,
 }: IdlePillContentProps) {
   const isDark = theme === 'dark';
   const mutedText = isDark ? 'text-slate-300/80' : 'text-slate-700/80';
   const showMedia = settings.widgets.media && media.hasMedia;
   const clockLabel = formatClock(now, settings.timeFormat);
+  const largeText = settings.textScale === 'large';
 
   const batteryColor =
     telemetry.isCharging
@@ -44,10 +41,11 @@ export function IdlePillContent({
           : '#334155';
 
   if (showMedia) {
+    const showInsideEq = settings.equalizerPlacement === 'inside';
     return (
       <div className="flex h-full w-full items-center justify-between gap-2.5 px-2.5">
         {/* Leading album art thumbnail */}
-        <div className="flex min-w-0 items-center gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className="relative h-[22px] w-[22px] shrink-0 overflow-hidden rounded-full ring-1 ring-white/20">
             {media.artworkDataUrl ? (
               <img
@@ -64,8 +62,8 @@ export function IdlePillContent({
               </div>
             )}
           </div>
-          <div className="min-w-0 leading-tight">
-            <div className="truncate text-[12px] font-semibold tracking-[-0.01em]">
+          <div className="min-w-0 flex-1 leading-tight">
+            <div className={`truncate font-semibold tracking-[-0.01em] ${largeText ? 'text-[13px]' : 'text-[12px]'}`}>
               {media.title}
             </div>
             {isHoverPeek && (
@@ -76,24 +74,14 @@ export function IdlePillContent({
           </div>
         </div>
 
-        {/* Trailing equalizer + optional quick play/pause on hover peek */}
+        {/* Trailing play/pause on peek, or compact clock/inside equalizer */}
         <div className="flex shrink-0 items-center gap-2">
-          {showTimerBadge && (
-            <span
-              className="tabular-nums rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-              style={{
-                backgroundColor: `${settings.accentColor}22`,
-                color: settings.accentColor,
-              }}
-            >
-              {formatDuration(timerSeconds)}
-            </span>
-          )}
           {isHoverPeek && (
             <motion.button
               type="button"
-              initial={settings.reducedMotion ? false : { opacity: 0, scale: 0.85 }}
+              initial={settings.reducedMotion ? false : { opacity: 0, scale: 0.88 }}
               animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: getMotionDurationSec(settings.motionSpeed) * 0.7 }}
               onClick={onQuickPlayPause}
               aria-label={media.isPlaying ? 'Pause media' : 'Play media'}
               className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
@@ -105,12 +93,22 @@ export function IdlePillContent({
               {media.isPlaying ? 'Pause' : 'Play'}
             </motion.button>
           )}
-          <AudioEqualizer
-            isPlaying={media.isPlaying}
-            accentColor={settings.accentColor}
-            reducedMotion={settings.reducedMotion}
-            size="sm"
-          />
+
+          {showInsideEq ? (
+            <AudioEqualizer
+              isPlaying={media.isPlaying}
+              accentColor={settings.accentColor}
+              reducedMotion={settings.reducedMotion}
+              motionSpeed={settings.motionSpeed}
+              size="sm"
+            />
+          ) : (
+            settings.widgets.clockDate && (
+              <span className={`tabular-nums text-[11px] font-semibold ${mutedText}`}>
+                {clockLabel}
+              </span>
+            )
+          )}
         </div>
       </div>
     );
@@ -128,7 +126,7 @@ export function IdlePillContent({
           }}
         />
         {settings.widgets.clockDate ? (
-          <span className="tabular-nums text-[12px] font-semibold tracking-[-0.01em]">
+          <span className={`tabular-nums font-semibold tracking-[-0.01em] ${largeText ? 'text-[13px]' : 'text-[12px]'}`}>
             {clockLabel}
           </span>
         ) : (
@@ -136,32 +134,20 @@ export function IdlePillContent({
         )}
       </div>
 
-      {/* Center / Hover peek hint */}
+      {/* Hover peek hint */}
       {isHoverPeek && (
         <motion.span
           initial={settings.reducedMotion ? false : { opacity: 0 }}
           animate={{ opacity: 0.72 }}
+          transition={{ duration: getMotionDurationSec(settings.motionSpeed) * 0.7 }}
           className="truncate text-[10px] font-medium"
         >
-          Click to expand
+          {settings.expandMode === 'click-only' ? 'Click to open' : 'Expanding...'}
         </motion.span>
       )}
 
       {/* Trailing status badges */}
       <div className="flex items-center gap-2">
-        {showTimerBadge && (
-          <span
-            className="tabular-nums flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold"
-            style={{
-              backgroundColor: `${settings.accentColor}22`,
-              color: settings.accentColor,
-            }}
-          >
-            <Timer className="h-2.5 w-2.5" />
-            {formatDuration(timerSeconds)}
-          </span>
-        )}
-
         {settings.widgets.quickTray && trayCount > 0 && (
           <span
             className={`tabular-nums flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${

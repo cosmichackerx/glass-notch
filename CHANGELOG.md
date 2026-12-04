@@ -2,6 +2,18 @@
 
 All notable changes to **Glass Notch** are documented in this file.
 
+## [1.1.0] — 2026-12-03
+
+### Added
+- **Immersive External Equalizer Wings:** Compact media mode now floats symmetrical glowing equalizer bars outside the left and right edges of the capsule (paired with Win32 `CombineRgn` OS click-through regions), configurable in Settings (`Outside Pill`, `Inside Pill`, or `Off`).
+- **7-Theme Glass Studio:** Added `Aurora`, `Emerald`, `Velvet`, and assistive `Contrast` (`2px` high-contrast rim) alongside `Obsidian`, `Porcelain`, and `Windows Auto`, plus toggleable **Immersive Ambient Halo** and **Assistive Text Size (`Standard` / `Large`)**.
+- **Slow Silky Motion Curves:** Slowed default Framer Motion spring transitions (`stiffness: 155, damping: 24, mass: 1.2`) and added a **Motion Speed** selector (`Slow`, `Balanced`, `Snappy`).
+- **Live Clipboard History (`Clips`) & `Tools` Tab:** Native `WM_CLIPBOARDUPDATE` listener capturing recent text snippets for 1-click reuse, Windows **Screen Snip** (`ms-screenclip:`), **Focus Guard** (`Hover` / `Click-Only` toggle), **Copy Track Info**, and persistent **Quick Scratchpad**.
+
+### Changed & Fixed
+- **Removed Stopwatch & Timer:** Removed timer/stopwatch from the island and idle pill per user feedback to keep controls focused on media, files, clipboard, and system tools.
+- **Eliminated Top-Left Backdrop Ghost:** Replaced the dual-HWND `BackdropWindow` with single-HWND `DwmExtendFrameIntoClientArea(-1)` + `DwmEnableBlurBehindWindow` + `CombineRgn`, eliminating Z-order ghost strips during expansion.
+
 ## [1.0.0] — 2026-11-29
 
 ### Added

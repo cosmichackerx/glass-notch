@@ -1,18 +1,38 @@
-export type ThemePreference = 'dark' | 'light' | 'auto';
+export type ThemePreference =
+  | 'dark'
+  | 'light'
+  | 'auto'
+  | 'aurora'
+  | 'emerald-mist'
+  | 'crimson-velvet'
+  | 'high-contrast';
+
+export type ResolvedThemeId =
+  | 'dark'
+  | 'light'
+  | 'aurora'
+  | 'emerald-mist'
+  | 'crimson-velvet'
+  | 'high-contrast';
+
 export type EffectiveTheme = 'dark' | 'light';
 export type NotchSizePreset = 'compact' | 'standard' | 'large';
 export type ExpandMode = 'hover-and-click' | 'click-only';
 export type TimeFormat = '24h' | '12h';
+export type MotionSpeed = 'slow' | 'balanced' | 'snappy';
+export type EqualizerPlacement = 'outside' | 'inside' | 'off';
+export type TextScale = 'normal' | 'large';
 export type IslandMode = 'idle' | 'hover-peek' | 'expanded' | 'alert' | 'hidden';
-export type ExpandedTab = 'overview' | 'tray' | 'utilities';
-export type AlertKind = 'volume' | 'brightness' | 'power' | 'bluetooth' | 'tray-drop';
+export type ExpandedTab = 'overview' | 'tray' | 'clipboard' | 'tools';
+export type AlertKind = 'volume' | 'brightness' | 'power' | 'bluetooth' | 'tray-drop' | 'clipboard';
 
 export interface WidgetToggles {
   media: boolean;
   clockDate: boolean;
   batteryWifi: boolean;
   quickTray: boolean;
-  utilities: boolean;
+  clipboard: boolean;
+  tools: boolean;
 }
 
 export interface AlertToggles {
@@ -33,11 +53,16 @@ export interface NotchSettings {
   monitorIndex: number; // 0-based
   autoHideFullscreen: boolean;
   expandMode: ExpandMode;
-  hoverDelayMs: number; // 60..400
+  hoverDelayMs: number; // 60..500
+  motionSpeed: MotionSpeed;
+  equalizerPlacement: EqualizerPlacement;
+  immersiveGlow: boolean;
+  textScale: TextScale;
   launchAtStartup: boolean;
   reducedMotion: boolean;
   timeFormat: TimeFormat;
   hotkey: string;
+  scratchpad: string;
   widgets: WidgetToggles;
   alerts: AlertToggles;
 }
@@ -95,6 +120,13 @@ export interface TrayFileItem {
   iconDataUrl: string | null;
 }
 
+export interface ClipboardItem {
+  id: string;
+  text: string;
+  preview: string;
+  copiedAt: number;
+}
+
 export interface LiveAlert {
   id: string;
   kind: AlertKind;
@@ -109,7 +141,10 @@ export interface LiveAlert {
 export interface NotchGeometryPayload {
   width: number;
   height: number;
+  pillWidth: number;
+  pillHeight: number;
   radius: number;
+  externalWings: boolean;
   visible: boolean;
   interactive: boolean;
 }
@@ -119,6 +154,7 @@ export interface AppSnapshot {
   media: MediaState;
   telemetry: SystemTelemetry;
   trayItems: TrayFileItem[];
+  clipboardItems: ClipboardItem[];
   isPaused: boolean;
   configDir: string;
   appVersion: string;
@@ -130,6 +166,7 @@ export type HostCommand =
   | { type: 'media:next' }
   | { type: 'media:prev' }
   | { type: 'media:seek'; positionSec: number }
+  | { type: 'media:copyTrack' }
   | { type: 'volume:set'; percent: number }
   | { type: 'volume:toggleMute' }
   | { type: 'brightness:set'; percent: number }
@@ -142,6 +179,11 @@ export type HostCommand =
   | { type: 'tray:clear' }
   | { type: 'tray:openItem'; path: string }
   | { type: 'tray:startDrag'; paths: string[] }
+  | { type: 'clipboard:copy'; id: string; text: string }
+  | { type: 'clipboard:delete'; id: string }
+  | { type: 'clipboard:clear' }
+  | { type: 'tools:snip' }
+  | { type: 'scratchpad:save'; text: string }
   | { type: 'window:geometry'; geometry: NotchGeometryPayload }
   | { type: 'app:togglePause' }
   | { type: 'app:quit' };
@@ -152,5 +194,6 @@ export type HostEvent =
   | { type: 'telemetry:update'; payload: SystemTelemetry }
   | { type: 'settings:update'; payload: NotchSettings }
   | { type: 'tray:update'; payload: TrayFileItem[] }
+  | { type: 'clipboard:update'; payload: ClipboardItem[] }
   | { type: 'alert:push'; payload: LiveAlert }
   | { type: 'ui:command'; payload: { action: 'toggleExpand' | 'collapse' | 'expandTray' | 'paused'; value?: boolean } };

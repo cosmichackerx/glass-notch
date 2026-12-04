@@ -8,14 +8,15 @@ A lightweight, frosted-glass **"Dynamic Island"** utility for **Windows 10 & Win
 
 | State | Preview |
 | :--- | :--- |
-| **Idle (Media Active)** | Compact pill with album thumbnail, track title, and animated audio equalizer |
+| **Idle (Media Active)** | Compact pill flanked by glowing **External Equalizer Wings** outside the left & right edges, with album thumbnail, track title, and clock |
 | **Idle (Telemetry)** | Tabular clock, Quick Tray badge, battery/AC status, and Wi-Fi indicator |
 | **Hover Peek** | Subtle expansion revealing artist info and inline Play/Pause affordance |
-| **Expanded Media** | Full SMTC media card (album art, progress scrubber, transport controls) + telemetry header |
+| **Expanded Media** | Full SMTC media card (album art, 1-click Copy Track button, progress scrubber, transport controls) + telemetry header |
 | **Expanded Quick Tray** | Drag-and-drop temporary file shelf supporting native drag-out to any app |
-| **Expanded Controls** | Focus Timer / Stopwatch + live system Volume and Display Brightness sliders |
-| **Live Activity Alerts** | Transient animated pills for Volume/Mute, Brightness, Charger, Bluetooth, and Tray drops |
-| **Light & Dark Themes** | Adaptive frosted Acrylic glass with high-contrast scrims for any wallpaper |
+| **Expanded Clips** | Live Windows Clipboard History (`WM_CLIPBOARDUPDATE`) with 1-click snippet reuse and clear/delete controls |
+| **Expanded Tools** | Quick Screen Snip (`Win+Shift+S`), Focus Guard (`Click-Only` / `Hover`), High-Contrast toggle, Volume/Brightness sliders, and persistent Scratchpad |
+| **Live Activity Alerts** | Transient animated pills for Volume/Mute, Brightness, Charger, Bluetooth, Tray drops, and Clipboard copies |
+| **7-Theme Glass Studio** | `Obsidian`, `Porcelain`, `Aurora`, `Emerald`, `Velvet`, assistive `Contrast` (`2px` high-rim), and `Windows Auto`, plus configurable Motion Speed (`Slow` / `Balanced` / `Snappy`) |
 
 ---
 
@@ -25,7 +26,8 @@ A lightweight, frosted-glass **"Dynamic Island"** utility for **Windows 10 & Win
 - **Windows Media Controls (SMTC):** Real-time integration with Spotify, Chrome/Edge YouTube, VLC, Apple Music, and Windows Media Player — including artwork, playback status, seeking, and next/previous transport.
 - **Live Activity Pop-Ups:** Non-intrusive transient alerts for Master Volume/Mute (CoreAudio), Display Brightness (WMI), Charger Plug/Unplug (`WM_POWERBROADCAST`), Bluetooth device connection changes, and Quick Tray drops.
 - **Quick File Tray:** Drop files from Windows Explorer directly onto the notch to stage them across workspaces, then drag individual items or all items back out via native `DoDragDrop`.
-- **Built-in Focus Timer & Stopwatch:** Quick 5/15/25-minute countdown presets and stopwatch that show a live countdown pill badge even when collapsed.
+- **Immersive External Equalizer & 7-Theme Studio:** Symmetrical animated equalizer wings float outside the compact pill during playback (with `CombineRgn` click-through), paired with 7 glass themes (`Obsidian`, `Porcelain`, `Aurora`, `Emerald`, `Velvet`, `Contrast`, `Windows Auto`), toggleable **Immersive Ambient Halo**, and configurable **Motion Speed** (`Slow` default, `Balanced`, `Snappy`).
+- **Live Clipboard History (`Clips`) & Tools:** Real-time `WM_CLIPBOARDUPDATE` text snippet capture, Windows **Screen Snip** (`ms-screenclip:`), **Focus Guard** (`Click-Only` / `Hover`), Volume/Brightness sliders, and an auto-saved **Quick Scratchpad**.
 - **Fullscreen Auto-Hide:** Automatically detects exclusive and borderless fullscreen apps/games (`SHQueryUserNotificationState` + monitor coverage heuristic) and conceals the notch until you return to desktop.
 - **Multi-Monitor & High-DPI Aware:** Per-Monitor V2 DPI scaling (`100%–200%+`) with monitor selection in Settings.
 - **Mica Settings Window & System Tray:** Theme (`Dark`/`Light`/`Auto`), blur intensity, accent color presets + custom hex, notch size, vertical offset, widget & alert toggles, Reduced Motion accessibility mode, and Launch at Startup.

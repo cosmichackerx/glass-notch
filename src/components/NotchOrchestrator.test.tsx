@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { createInitialSnapshot, EMPTY_MEDIA } from '../bridge/nativeBridge';
+import { createInitialPreviewSnapshot, EMPTY_MEDIA } from '../bridge/nativeBridge';
 import { NotchOrchestrator } from './NotchOrchestrator';
 
 describe('NotchOrchestrator UI states', () => {
-  it('renders idle media pill and dispatches play/pause and expansion', () => {
+  it('renders external equalizer wings around compact media pill and expands on click', () => {
     const onDispatch = vi.fn();
-    const snapshot = createInitialSnapshot();
+    const snapshot = createInitialPreviewSnapshot();
 
     render(
       <NotchOrchestrator
@@ -18,8 +18,9 @@ describe('NotchOrchestrator UI states', () => {
     );
 
     expect(screen.getByText(snapshot.media.title)).toBeInTheDocument();
+    expect(screen.getByTestId('external-eq-left')).toBeInTheDocument();
+    expect(screen.getByTestId('external-eq-right')).toBeInTheDocument();
 
-    // Click pill to expand
     fireEvent.click(screen.getByTestId('glass-notch-surface'));
     expect(screen.getByRole('tab', { name: 'Now Playing' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
@@ -29,7 +30,7 @@ describe('NotchOrchestrator UI states', () => {
   });
 
   it('renders graceful desktop AC fallback when no media and no battery exist', () => {
-    const snapshot = createInitialSnapshot();
+    const snapshot = createInitialPreviewSnapshot();
     snapshot.media = { ...EMPTY_MEDIA };
     snapshot.telemetry = {
       ...snapshot.telemetry,
@@ -51,12 +52,12 @@ describe('NotchOrchestrator UI states', () => {
     expect(screen.getByText('No Media Playing')).toBeInTheDocument();
     expect(screen.getByText('AC')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Controls' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Tools' }));
     expect(screen.getByText('External display brightness unavailable')).toBeInTheDocument();
   });
 
   it('renders live activity alert pill cleanly', () => {
-    const snapshot = createInitialSnapshot();
+    const snapshot = createInitialPreviewSnapshot();
 
     render(
       <NotchOrchestrator
@@ -78,7 +79,7 @@ describe('NotchOrchestrator UI states', () => {
   });
 
   it('hides notch surface completely when paused', () => {
-    const snapshot = createInitialSnapshot();
+    const snapshot = createInitialPreviewSnapshot();
     snapshot.isPaused = true;
 
     render(

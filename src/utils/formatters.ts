@@ -1,14 +1,20 @@
 import type {
   EffectiveTheme,
+  EqualizerPlacement,
   IslandMode,
+  MotionSpeed,
   NotchSizePreset,
+  ResolvedThemeId,
   ThemePreference,
 } from '../types/ipc';
 
 export interface PillDimensions {
   width: number;
   height: number;
+  pillWidth: number;
+  pillHeight: number;
   radius: number;
+  externalWings: boolean;
 }
 
 export function clampNumber(value: number, min: number, max: number): number {
@@ -60,63 +66,132 @@ export function formatFileSize(bytes: number): string {
   return `${formatted} ${units[idx] ?? 'B'}`;
 }
 
+export function resolveThemeId(
+  preference: ThemePreference,
+  windowsTheme: EffectiveTheme
+): ResolvedThemeId {
+  if (preference === 'auto') {
+    return windowsTheme;
+  }
+  return preference;
+}
+
 export function resolveEffectiveTheme(
   preference: ThemePreference,
   windowsTheme: EffectiveTheme
 ): EffectiveTheme {
-  return preference === 'auto' ? windowsTheme : preference;
+  const resolved = resolveThemeId(preference, windowsTheme);
+  return resolved === 'light' ? 'light' : 'dark';
+}
+
+export function getMotionSpring(speed: MotionSpeed, isAlert: boolean) {
+  if (speed === 'snappy') {
+    return isAlert
+      ? { type: 'spring' as const, stiffness: 430, damping: 30, mass: 0.85 }
+      : { type: 'spring' as const, stiffness: 360, damping: 30, mass: 0.9 };
+  }
+  if (speed === 'balanced') {
+    return isAlert
+      ? { type: 'spring' as const, stiffness: 280, damping: 27, mass: 0.95 }
+      : { type: 'spring' as const, stiffness: 240, damping: 27, mass: 1.0 };
+  }
+  // Default 'slow': silky, unhurried Dynamic Island morph
+  return isAlert
+    ? { type: 'spring' as const, stiffness: 190, damping: 25, mass: 1.1 }
+    : { type: 'spring' as const, stiffness: 155, damping: 24, mass: 1.2 };
+}
+
+export function getMotionDurationSec(speed: MotionSpeed): number {
+  if (speed === 'snappy') return 0.16;
+  if (speed === 'balanced') return 0.25;
+  return 0.38;
+}
+
+export function getCollapseGraceMs(speed: MotionSpeed): number {
+  if (speed === 'snappy') return 260;
+  if (speed === 'balanced') return 360;
+  return 480;
 }
 
 export function getPillDimensions(
   size: NotchSizePreset,
   mode: IslandMode,
   hasMedia: boolean,
-  hasTimer: boolean,
-  hasTrayBadge: boolean
+  hasTrayBadge: boolean,
+  equalizerPlacement: EqualizerPlacement = 'outside'
 ): PillDimensions {
-  const scale = size === 'compact' ? 0.9 : size === 'large' ? 1.09 : 1;
+  const scale = size === 'compact' ? 0.9 : size === 'large' ? 1.1 : 1;
 
   if (mode === 'hidden') {
-    return { width: 140, height: 24, radius: 12 };
-  }
-
-  if (mode === 'expanded') {
-    const w = Math.round(424 * scale);
-    const h = Math.round(228 * (size === 'compact' ? 0.94 : size === 'large' ? 1.06 : 1));
-    return { width: w, height: h, radius: 28 };
-  }
-
-  if (mode === 'alert') {
     return {
-      width: Math.round(326 * scale),
-      height: Math.round(48 * scale),
-      radius: Math.round(24 * scale),
+      width: 140,
+      height: 24,
+      pillWidth: 140,
+      pillHeight: 24,
+      radius: 12,
+      externalWings: false,
     };
   }
 
-  if (mode === 'hover-peek') {
+  if (mode === 'expanded') {
+    const w = Math.round(448 * scale);
+    const h = Math.round(244 * (size === 'compact' ? 0.94 : size === 'large' ? 1.06 : 1));
     return {
-      width: Math.round((hasMedia ? 298 : 254) * scale),
-      height: Math.round(40 * scale),
-      radius: Math.round(20 * scale),
+      width: w,
+      height: h,
+      pillWidth: w,
+      pillHeight: h,
+      radius: 28,
+      externalWings: false,
+    };
+  }
+
+  if (mode === 'alert') {
+    const w = Math.round(330 * scale);
+    const h = Math.round(48 * scale);
+    return {
+      width: w,
+      height: h,
+      pillWidth: w,
+      pillHeight: h,
+      radius: Math.round(h / 2),
+      externalWings: false,
+    };
+  }
+
+  const showWings = hasMedia && equalizerPlacement === 'outside';
+  const wingSpan = showWings ? Math.round(84 * scale) : 0;
+
+  if (mode === 'hover-peek') {
+    const pillW = Math.round((hasMedia ? 296 : 254) * scale);
+    const pillH = Math.round(40 * scale);
+    return {
+      width: pillW + wingSpan,
+      height: pillH,
+      pillWidth: pillW,
+      pillHeight: pillH,
+      radius: Math.round(pillH / 2),
+      externalWings: showWings,
     };
   }
 
   // Idle state
   let baseWidth = 194;
   if (hasMedia) {
-    baseWidth = 252;
-  } else if (hasTimer) {
-    baseWidth = 224;
+    baseWidth = equalizerPlacement === 'outside' ? 236 : 258;
+  } else if (hasTrayBadge) {
+    baseWidth = 216;
   }
-  if (hasTrayBadge && !hasMedia) {
-    baseWidth += 22;
-  }
-  const height = Math.round((hasMedia ? 36 : 34) * scale);
+
+  const pillW = Math.round(baseWidth * scale);
+  const pillH = Math.round((hasMedia ? 36 : 34) * scale);
   return {
-    width: Math.round(baseWidth * scale),
-    height,
-    radius: Math.round(height / 2),
+    width: pillW + wingSpan,
+    height: pillH,
+    pillWidth: pillW,
+    pillHeight: pillH,
+    radius: Math.round(pillH / 2),
+    externalWings: showWings,
   };
 }
 

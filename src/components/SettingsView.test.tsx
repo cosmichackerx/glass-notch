@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { createInitialSnapshot } from '../bridge/nativeBridge';
+import { createInitialPreviewSnapshot } from '../bridge/nativeBridge';
 import { SettingsView } from './SettingsView';
 
 describe('SettingsView', () => {
-  it('updates theme, accent color, and widget toggles cleanly', () => {
-    const snapshot = createInitialSnapshot();
+  it('updates theme gallery, motion speed, equalizer placement, accent color, and toggles cleanly', () => {
+    const snapshot = createInitialPreviewSnapshot();
     const onChange = vi.fn();
     const onReset = vi.fn();
 
@@ -23,8 +23,14 @@ describe('SettingsView', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'light' }));
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ theme: 'light' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Theme: Aurora' }));
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ theme: 'aurora' }));
+
+    fireEvent.change(screen.getByLabelText('Motion Speed'), { target: { value: 'balanced' } });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ motionSpeed: 'balanced' }));
+
+    fireEvent.change(screen.getByLabelText('Compact Equalizer Placement'), { target: { value: 'inside' } });
+    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ equalizerPlacement: 'inside' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Aurora Violet' }));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ accentColor: '#A78BFA' }));

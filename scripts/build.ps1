@@ -6,7 +6,8 @@ $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
-$env:NUGET_PACKAGES = Join-Path $root ".nuget\packages"
+$nugetDir = Join-Path $root ".nuget\packages"
+$env:NUGET_PACKAGES = $nugetDir
 
 $dotnetCmd = Get-Command dotnet -ErrorAction SilentlyContinue
 $dotnet = if ($dotnetCmd) {
@@ -17,26 +18,43 @@ $dotnet = if ($dotnetCmd) {
   throw ".NET 8 SDK (dotnet) was not found."
 }
 
+$hasOfflineCache = (Test-Path (Join-Path $nugetDir "microsoft.web.webview2\1.0.4370.26")) `
+  -and (Test-Path (Join-Path $nugetDir "microsoft.windowsdesktop.app.runtime.win-x64\8.0.21"))
+
 Write-Host "==> 1/4 Building React frontend (dist-ui)..."
 npm run build
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "==> 2/4 Building .NET 8 host (Release)..."
-& $dotnet build "native\GlassNotch.Host\GlassNotch.Host.csproj" -c Release --nologo
+if ($hasOfflineCache) {
+  & $dotnet restore "native\GlassNotch.Host\GlassNotch.Host.csproj" --source $nugetDir --nologo
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  & $dotnet build "native\GlassNotch.Host\GlassNotch.Host.csproj" -c Release --no-restore --nologo
+} else {
+  & $dotnet build "native\GlassNotch.Host\GlassNotch.Host.csproj" -c Release --nologo
+}
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "==> 3/4 Publishing self-contained Portable EXE..."
 $portableDir = Join-Path $root "dist\portable"
 New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
-& $dotnet publish "native\GlassNotch.Host\GlassNotch.Host.csproj" `
-  -c Release `
-  -r win-x64 `
-  --self-contained true `
-  -p:PublishSingleFile=true `
-  -p:IncludeNativeLibrariesForSelfExtract=true `
-  -p:EnableCompressionInSingleFile=true `
-  -o $portableDir `
-  --nologo
+if ($hasOfflineCache) {
+  & $dotnet restore "native\GlassNotch.Host\GlassNotch.Host.csproj" -r win-x64 --source $nugetDir --nologo
+  if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+}
+$publishArgs = @(
+  "publish", "native\GlassNotch.Host\GlassNotch.Host.csproj",
+  "-c", "Release",
+  "-r", "win-x64",
+  "--self-contained", "true",
+  "-p:PublishSingleFile=true",
+  "-p:IncludeNativeLibrariesForSelfExtract=true",
+  "-p:EnableCompressionInSingleFile=true",
+  "-o", $portableDir,
+  "--nologo"
+)
+if ($hasOfflineCache) { $publishArgs += "--no-restore" }
+& $dotnet @publishArgs
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $portableExe = Join-Path $root "dist\GlassNotch-Portable.exe"

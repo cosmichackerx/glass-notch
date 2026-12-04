@@ -4,9 +4,11 @@ import {
   formatClock,
   formatDuration,
   formatFileSize,
+  getMotionDurationSec,
   getPillDimensions,
   hexToRgb,
   resolveEffectiveTheme,
+  resolveThemeId,
 } from './formatters';
 
 describe('formatters', () => {
@@ -40,19 +42,25 @@ describe('formatters', () => {
     expect(clampNumber(Number.NaN, 4, 24)).toBe(4);
   });
 
-  it('computes scaled dimensions for idle, alert, and expanded modes', () => {
-    const idleStd = getPillDimensions('standard', 'idle', false, false, false);
-    const idleLarge = getPillDimensions('large', 'idle', true, false, false);
-    const expanded = getPillDimensions('standard', 'expanded', true, false, false);
+  it('computes scaled dimensions and external equalizer wings in compact media mode', () => {
+    const idleNoMedia = getPillDimensions('standard', 'idle', false, false, 'outside');
+    const idleMediaOutside = getPillDimensions('standard', 'idle', true, false, 'outside');
+    const idleMediaInside = getPillDimensions('standard', 'idle', true, false, 'inside');
+    const expanded = getPillDimensions('standard', 'expanded', true, false, 'outside');
 
-    expect(idleLarge.width).toBeGreaterThan(idleStd.width);
-    expect(expanded.height).toBeGreaterThan(idleStd.height);
+    expect(idleNoMedia.externalWings).toBe(false);
+    expect(idleMediaOutside.externalWings).toBe(true);
+    expect(idleMediaOutside.width).toBeGreaterThan(idleMediaOutside.pillWidth);
+    expect(idleMediaInside.externalWings).toBe(false);
+    expect(expanded.height).toBeGreaterThan(idleNoMedia.height);
     expect(expanded.radius).toBe(28);
   });
 
-  it('resolves auto theme against Windows theme and parses hex RGB', () => {
+  it('resolves theme IDs, motion durations, and parses hex RGB', () => {
     expect(resolveEffectiveTheme('auto', 'light')).toBe('light');
-    expect(resolveEffectiveTheme('dark', 'light')).toBe('dark');
+    expect(resolveEffectiveTheme('aurora', 'light')).toBe('dark');
+    expect(resolveThemeId('emerald-mist', 'light')).toBe('emerald-mist');
+    expect(getMotionDurationSec('slow')).toBeGreaterThan(getMotionDurationSec('snappy'));
     expect(hexToRgb('#38BDF8')).toEqual({ r: 56, g: 189, b: 248 });
     expect(hexToRgb('invalid')).toEqual({ r: 56, g: 189, b: 248 });
   });

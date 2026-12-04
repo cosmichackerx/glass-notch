@@ -2,19 +2,22 @@ import {
   BatteryCharging,
   Bluetooth,
   CheckCircle2,
+  ClipboardCheck,
   Sun,
   Volume2,
   VolumeX,
   Zap,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import type { EffectiveTheme, LiveAlert } from '../types/ipc';
+import type { EffectiveTheme, LiveAlert, MotionSpeed } from '../types/ipc';
+import { getMotionSpring } from '../utils/formatters';
 
 interface LiveAlertContentProps {
   alert: LiveAlert;
   theme: EffectiveTheme;
   accentColor: string;
   reducedMotion: boolean;
+  motionSpeed?: MotionSpeed;
 }
 
 export function LiveAlertContent({
@@ -22,6 +25,7 @@ export function LiveAlertContent({
   theme,
   accentColor,
   reducedMotion,
+  motionSpeed = 'slow',
 }: LiveAlertContentProps) {
   const isDark = theme === 'dark';
 
@@ -45,6 +49,8 @@ export function LiveAlertContent({
         return <Bluetooth className="h-4 w-4 text-sky-400" />;
       case 'tray-drop':
         return <CheckCircle2 className="h-4 w-4 text-emerald-400" />;
+      case 'clipboard':
+        return <ClipboardCheck className="h-4 w-4 text-sky-400" />;
     }
   };
 
@@ -72,7 +78,9 @@ export function LiveAlertContent({
           : 'Battery'
         : alert.kind === 'tray-drop'
           ? 'Staged'
-          : null;
+          : alert.kind === 'clipboard'
+            ? 'Copied'
+            : null;
 
   return (
     <div className="flex h-full w-full items-center justify-between gap-2.5 px-3.5">
@@ -110,7 +118,7 @@ export function LiveAlertContent({
             <motion.div
               initial={reducedMotion ? false : { width: 0 }}
               animate={{ width: `${clampedValue}%` }}
-              transition={reducedMotion ? { duration: 0.08 } : { type: 'spring', stiffness: 420, damping: 32 }}
+              transition={reducedMotion ? { duration: 0.1 } : getMotionSpring(motionSpeed, true)}
               className="h-full rounded-full"
               style={{ backgroundColor: barColor }}
             />

@@ -2,21 +2,24 @@ import { useRef } from 'react';
 import {
   Battery,
   BatteryCharging,
+  Camera,
+  Clipboard,
+  Copy,
   Disc3,
+  Eye,
   ExternalLink,
   File as FileIcon,
   FolderArchive,
   GripVertical,
+  MousePointerClick,
   Pause,
   Play,
   Plug,
-  RotateCcw,
   Settings,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
   Sun,
-  Timer,
   Trash2,
   UploadCloud,
   Volume2,
@@ -26,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  ClipboardItem,
   EffectiveTheme,
   ExpandedTab,
   MediaState,
@@ -33,7 +37,6 @@ import type {
   SystemTelemetry,
   TrayFileItem,
 } from '../types/ipc';
-import type { TimerState } from '../state/useTimer';
 import { formatClock, formatDateBadge, formatDuration, formatFileSize } from '../utils/formatters';
 import { AudioEqualizer } from './AudioEqualizer';
 
@@ -43,15 +46,16 @@ interface ExpandedIslandContentProps {
   media: MediaState;
   telemetry: SystemTelemetry;
   trayItems: TrayFileItem[];
+  clipboardItems: ClipboardItem[];
   activeTab: ExpandedTab;
   now: Date;
   isDragTarget: boolean;
-  timerState: TimerState;
   onSelectTab: (tab: ExpandedTab) => void;
   onPlayPause: () => void;
   onNext: () => void;
   onPrev: () => void;
   onSeek: (positionSec: number) => void;
+  onCopyTrack: () => void;
   onVolumeChange: (percent: number) => void;
   onToggleMute: () => void;
   onBrightnessChange: (percent: number) => void;
@@ -61,10 +65,13 @@ interface ExpandedIslandContentProps {
   onOpenTrayItem: (path: string) => void;
   onStartTrayDrag: (paths: string[]) => void;
   onPreviewDropFiles: (files: FileList) => void;
-  onTimerModeChange: (mode: 'countdown' | 'stopwatch') => void;
-  onTimerPreset: (minutes: number) => void;
-  onTimerToggle: () => void;
-  onTimerReset: () => void;
+  onCopyClipboardItem: (item: ClipboardItem) => void;
+  onDeleteClipboardItem: (id: string) => void;
+  onClearClipboard: () => void;
+  onSnipScreen: () => void;
+  onScratchpadChange: (text: string) => void;
+  onToggleFocusGuard: () => void;
+  onToggleHighContrast: () => void;
 }
 
 export function ExpandedIslandContent({
@@ -73,15 +80,16 @@ export function ExpandedIslandContent({
   media,
   telemetry,
   trayItems,
+  clipboardItems,
   activeTab,
   now,
   isDragTarget,
-  timerState,
   onSelectTab,
   onPlayPause,
   onNext,
   onPrev,
   onSeek,
+  onCopyTrack,
   onVolumeChange,
   onToggleMute,
   onBrightnessChange,
@@ -91,12 +99,16 @@ export function ExpandedIslandContent({
   onOpenTrayItem,
   onStartTrayDrag,
   onPreviewDropFiles,
-  onTimerModeChange,
-  onTimerPreset,
-  onTimerToggle,
-  onTimerReset,
+  onCopyClipboardItem,
+  onDeleteClipboardItem,
+  onClearClipboard,
+  onSnipScreen,
+  onScratchpadChange,
+  onToggleFocusGuard,
+  onToggleHighContrast,
 }: ExpandedIslandContentProps) {
   const isDark = theme === 'dark';
+  const largeText = settings.textScale === 'large';
   const dragStartRef = useRef<{ x: number; y: number; paths: string[] } | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -114,7 +126,12 @@ export function ExpandedIslandContent({
   const allTabs: Array<{ id: ExpandedTab; label: string; enabled: boolean }> = [
     { id: 'overview', label: 'Now Playing', enabled: true },
     { id: 'tray', label: `Tray${trayItems.length > 0 ? ` (${trayItems.length})` : ''}`, enabled: settings.widgets.quickTray },
-    { id: 'utilities', label: 'Controls', enabled: settings.widgets.utilities },
+    {
+      id: 'clipboard',
+      label: `Clips${clipboardItems.length > 0 ? ` (${clipboardItems.length})` : ''}`,
+      enabled: settings.widgets.clipboard,
+    },
+    { id: 'tools', label: 'Tools', enabled: settings.widgets.tools },
   ];
   const tabs = allTabs.filter((t) => t.enabled);
 
@@ -162,7 +179,7 @@ export function ExpandedIslandContent({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectTab(tab.id)}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all ${
+                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all duration-200 ${
                   active
                     ? isDark
                       ? 'bg-white/16 text-white shadow-sm'
@@ -255,17 +272,29 @@ export function ExpandedIslandContent({
                     >
                       {media.sourceApp || 'Media'}
                     </span>
-                    <AudioEqualizer
-                      isPlaying={media.isPlaying}
-                      accentColor={settings.accentColor}
-                      reducedMotion={settings.reducedMotion}
-                      size="md"
-                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={onCopyTrack}
+                        aria-label="Copy track info"
+                        title="Copy track title & artist"
+                        className={`flex h-5 w-5 items-center justify-center rounded-full transition-colors ${subtleBtn}`}
+                      >
+                        <Copy className="h-3 w-3" />
+                      </button>
+                      <AudioEqualizer
+                        isPlaying={media.isPlaying}
+                        accentColor={settings.accentColor}
+                        reducedMotion={settings.reducedMotion}
+                        motionSpeed={settings.motionSpeed}
+                        size="md"
+                      />
+                    </div>
                   </div>
-                  <div className="mt-0.5 truncate text-[14px] font-semibold tracking-[-0.015em]">
+                  <div className={`mt-0.5 truncate font-semibold tracking-[-0.015em] ${largeText ? 'text-[15px]' : 'text-[14px]'}`}>
                     {media.title}
                   </div>
-                  <div className={`truncate text-[12px] font-medium ${mutedText}`}>
+                  <div className={`truncate font-medium ${mutedText} ${largeText ? 'text-[13px]' : 'text-[12px]'}`}>
                     {media.artist || media.album || 'Unknown Artist'}
                   </div>
                 </div>
@@ -365,10 +394,10 @@ export function ExpandedIslandContent({
             <div className={`flex flex-1 flex-col justify-between rounded-2xl p-3.5 ${surfaceCard}`}>
               <div className="flex items-start justify-between">
                 <div>
-                  <div className="tabular-nums text-[24px] font-semibold leading-none tracking-[-0.03em]">
+                  <div className="tabular-nums text-[26px] font-semibold leading-none tracking-[-0.03em]">
                     {formatClock(now, settings.timeFormat)}
                   </div>
-                  <div className={`mt-1 text-[12px] font-medium ${mutedText}`}>
+                  <div className={`mt-1.5 text-[12px] font-medium ${mutedText}`}>
                     {formatDateBadge(now)}
                     {telemetry.wifiConnected && telemetry.wifiSsid ? ` · ${telemetry.wifiSsid}` : ''}
                   </div>
@@ -542,82 +571,108 @@ export function ExpandedIslandContent({
         </div>
       )}
 
-      {activeTab === 'utilities' && (
-        <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2">
-          {/* Focus Timer & Stopwatch */}
-          <div className={`flex items-center justify-between rounded-2xl px-3 py-2.5 ${surfaceCard}`}>
-            <div className="flex items-center gap-2.5">
-              <div
-                className={`flex h-9 w-9 items-center justify-center rounded-xl ${
-                  isDark ? 'bg-white/10' : 'bg-slate-900/8'
-                }`}
-              >
-                <Timer className="h-4 w-4" style={{ color: settings.accentColor }} />
-              </div>
-              <div>
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => onTimerModeChange('countdown')}
-                    className={`text-[10px] font-semibold uppercase tracking-wide ${
-                      timerState.mode === 'countdown' ? '' : mutedText
-                    }`}
-                  >
-                    Timer
-                  </button>
-                  <span className={`text-[10px] ${mutedText}`}>/</span>
-                  <button
-                    type="button"
-                    onClick={() => onTimerModeChange('stopwatch')}
-                    className={`text-[10px] font-semibold uppercase tracking-wide ${
-                      timerState.mode === 'stopwatch' ? '' : mutedText
-                    }`}
-                  >
-                    Stopwatch
-                  </button>
-                </div>
-                <div className="tabular-nums text-[20px] font-semibold leading-tight tracking-[-0.02em]">
-                  {formatDuration(
-                    timerState.mode === 'countdown' ? timerState.remainingSec : timerState.elapsedSec
-                  )}
+      {activeTab === 'clipboard' && (
+        <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2 overflow-hidden">
+          <div className={`flex flex-1 flex-col rounded-2xl p-2.5 ${surfaceCard}`}>
+            {clipboardItems.length === 0 ? (
+              <div className="flex flex-1 flex-col items-center justify-center gap-1.5 text-center">
+                <Clipboard className="h-6 w-6 opacity-75" style={{ color: settings.accentColor }} />
+                <div className="text-[12px] font-semibold">Clipboard History Empty</div>
+                <div className={`text-[11px] ${mutedText}`}>
+                  Copy text anywhere in Windows and it appears here for 1-click reuse
                 </div>
               </div>
-            </div>
+            ) : (
+              <>
+                <div className="glass-scroll flex flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
+                  {clipboardItems.map((item) => (
+                    <div
+                      key={item.id}
+                      className={`group flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 ${
+                        isDark ? 'bg-white/[0.05] hover:bg-white/[0.09]' : 'bg-white/60 hover:bg-white/90'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onCopyClipboardItem(item)}
+                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                        title="Click to copy back to clipboard"
+                      >
+                        <Copy className="h-3.5 w-3.5 shrink-0 opacity-65" style={{ color: settings.accentColor }} />
+                        <span className={`truncate font-medium ${largeText ? 'text-[13px]' : 'text-[12px]'}`}>
+                          {item.preview}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDeleteClipboardItem(item.id)}
+                        aria-label={`Delete snippet ${item.preview}`}
+                        className={`rounded-full p-1 hover:text-rose-400 ${subtleBtn}`}
+                      >
+                        <X className="h-3 w-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-1.5 flex items-center justify-between pt-1">
+                  <span className={`text-[10px] font-medium ${mutedText}`}>
+                    Click any snippet to copy
+                  </span>
+                  <button
+                    type="button"
+                    onClick={onClearClipboard}
+                    className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold hover:text-rose-400 ${subtleBtn}`}
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    Clear History
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
 
-            <div className="flex items-center gap-1.5">
-              {timerState.mode === 'countdown' &&
-                [5, 15, 25].map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => onTimerPreset(m)}
-                    className={`rounded-full px-2 py-1 text-[10px] font-semibold ${subtleBtn}`}
-                  >
-                    {m}m
-                  </button>
-                ))}
-              <button
-                type="button"
-                onClick={onTimerToggle}
-                aria-label={timerState.running ? 'Pause timer' : 'Start timer'}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-slate-950"
-                style={{ backgroundColor: settings.accentColor }}
-              >
-                {timerState.running ? <Pause className="h-3.5 w-3.5 fill-current" /> : <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />}
-              </button>
-              <button
-                type="button"
-                onClick={onTimerReset}
-                aria-label="Reset timer"
-                className={`flex h-7 w-7 items-center justify-center rounded-full ${subtleBtn}`}
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-              </button>
-            </div>
+      {activeTab === 'tools' && (
+        <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2 overflow-hidden">
+          {/* Quick Action Pills: Screen Snip, Assistive Focus Guard, High Contrast */}
+          <div className="grid grid-cols-3 gap-1.5">
+            <button
+              type="button"
+              onClick={onSnipScreen}
+              className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
+            >
+              <Camera className="h-3.5 w-3.5" style={{ color: settings.accentColor }} />
+              Screen Snip
+            </button>
+            <button
+              type="button"
+              onClick={onToggleFocusGuard}
+              className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
+              title="Toggle between Hover & Click vs Click-Only expansion"
+            >
+              <MousePointerClick
+                className="h-3.5 w-3.5"
+                style={{ color: settings.expandMode === 'click-only' ? settings.accentColor : undefined }}
+              />
+              {settings.expandMode === 'click-only' ? 'Click-Only' : 'Hover Active'}
+            </button>
+            <button
+              type="button"
+              onClick={onToggleHighContrast}
+              className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
+              title="Toggle Assistive High Contrast theme"
+            >
+              <Eye
+                className="h-3.5 w-3.5"
+                style={{ color: settings.theme === 'high-contrast' ? settings.accentColor : undefined }}
+              />
+              {settings.theme === 'high-contrast' ? 'Contrast On' : 'High Contrast'}
+            </button>
           </div>
 
-          {/* System Quick Sliders */}
-          <div className={`flex flex-col gap-2 rounded-2xl px-3 py-2.5 ${surfaceCard}`}>
+          {/* System Volume & Brightness Sliders */}
+          <div className={`flex flex-col gap-1.5 rounded-2xl px-3 py-2 ${surfaceCard}`}>
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
@@ -683,6 +738,19 @@ export function ExpandedIslandContent({
                 </div>
               )}
             </div>
+          </div>
+
+          {/* Quick Scratchpad Note */}
+          <div className={`flex flex-1 flex-col rounded-2xl px-3 py-2 ${surfaceCard}`}>
+            <textarea
+              aria-label="Quick scratchpad"
+              value={settings.scratchpad}
+              onChange={(e) => onScratchpadChange(e.target.value)}
+              placeholder="Quick scratchpad — jot down a note, code, or reminder..."
+              className={`glass-scroll h-full w-full resize-none bg-transparent text-[11px] leading-snug placeholder:opacity-50 focus:outline-none ${
+                isDark ? 'text-slate-100' : 'text-slate-900'
+              }`}
+            />
           </div>
         </div>
       )}

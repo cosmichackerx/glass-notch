@@ -8,7 +8,8 @@ public sealed record WidgetToggles
     public bool ClockDate { get; init; } = true;
     public bool BatteryWifi { get; init; } = true;
     public bool QuickTray { get; init; } = true;
-    public bool Utilities { get; init; } = true;
+    public bool Clipboard { get; init; } = true;
+    public bool Tools { get; init; } = true;
 }
 
 public sealed record AlertToggles
@@ -22,7 +23,7 @@ public sealed record AlertToggles
 
 public sealed record NotchSettings
 {
-    public int Version { get; init; } = 1;
+    public int Version { get; init; } = 2;
     public string Theme { get; init; } = "dark";
     public int BlurIntensity { get; init; } = 78;
     public string AccentColor { get; init; } = "#38BDF8";
@@ -31,11 +32,16 @@ public sealed record NotchSettings
     public int MonitorIndex { get; init; }
     public bool AutoHideFullscreen { get; init; } = true;
     public string ExpandMode { get; init; } = "hover-and-click";
-    public int HoverDelayMs { get; init; } = 140;
+    public int HoverDelayMs { get; init; } = 220;
+    public string MotionSpeed { get; init; } = "slow";
+    public string EqualizerPlacement { get; init; } = "outside";
+    public bool ImmersiveGlow { get; init; } = true;
+    public string TextScale { get; init; } = "normal";
     public bool LaunchAtStartup { get; init; }
     public bool ReducedMotion { get; init; }
     public string TimeFormat { get; init; } = "24h";
     public string Hotkey { get; init; } = "Ctrl+Alt+N";
+    public string Scratchpad { get; init; } = string.Empty;
     public WidgetToggles Widgets { get; init; } = new();
     public AlertToggles Alerts { get; init; } = new();
 }
@@ -97,6 +103,14 @@ public sealed record TrayFileItem
     public string? IconDataUrl { get; init; }
 }
 
+public sealed record ClipboardItem
+{
+    public string Id { get; init; } = string.Empty;
+    public string Text { get; init; } = string.Empty;
+    public string Preview { get; init; } = string.Empty;
+    public long CopiedAt { get; init; }
+}
+
 public sealed record LiveAlert
 {
     public string Id { get; init; } = string.Empty;
@@ -111,9 +125,12 @@ public sealed record LiveAlert
 
 public sealed record NotchGeometryPayload
 {
-    public int Width { get; init; } = 192;
+    public int Width { get; init; } = 194;
     public int Height { get; init; } = 34;
+    public int PillWidth { get; init; } = 194;
+    public int PillHeight { get; init; } = 34;
     public int Radius { get; init; } = 17;
+    public bool ExternalWings { get; init; }
     public bool Visible { get; init; } = true;
     public bool Interactive { get; init; } = true;
 }
@@ -124,6 +141,7 @@ public sealed record AppSnapshot
     public MediaState Media { get; init; } = new();
     public SystemTelemetry Telemetry { get; init; } = new();
     public IReadOnlyList<TrayFileItem> TrayItems { get; init; } = Array.Empty<TrayFileItem>();
+    public IReadOnlyList<ClipboardItem> ClipboardItems { get; init; } = Array.Empty<ClipboardItem>();
     public bool IsPaused { get; init; }
     public string ConfigDir { get; init; } = string.Empty;
     public string AppVersion { get; init; } = "1.0.0";

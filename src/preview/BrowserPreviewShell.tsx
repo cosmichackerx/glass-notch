@@ -18,11 +18,13 @@ import type {
   IslandMode,
   LiveAlert,
   NotchSettings,
+  ThemePreference,
 } from '../types/ipc';
 import { EMPTY_MEDIA, SAMPLE_MEDIA } from '../bridge/nativeBridge';
 import { NotchOrchestrator } from '../components/NotchOrchestrator';
 import { SettingsView } from '../components/SettingsView';
 import { resolveEffectiveTheme } from '../utils/formatters';
+import { THEME_OPTIONS } from '../utils/settings';
 
 type WallpaperPreset = 'win11-dark' | 'porcelain-light' | 'aurora-mesh' | 'pure-white';
 
@@ -115,7 +117,7 @@ export function BrowserPreviewShell({
         />
       </div>
 
-      {/* Simulated Background Desktop Window (tests click-through & contrast) */}
+      {/* Simulated Background Desktop Window */}
       <div className="pointer-events-none flex flex-1 items-center justify-center px-6">
         {!settingsOpen ? (
           <div
@@ -201,14 +203,25 @@ export function BrowserPreviewShell({
                   </button>
                   <button
                     type="button"
-                    onClick={() => applyPresetState('expanded', 'utilities')}
+                    onClick={() => applyPresetState('expanded', 'clipboard')}
                     className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
-                      forcedMode === 'expanded' && forcedTab === 'utilities'
+                      forcedMode === 'expanded' && forcedTab === 'clipboard'
                         ? 'bg-sky-500 text-slate-950'
                         : 'bg-current/10 hover:bg-current/15'
                     }`}
                   >
-                    Expanded Controls
+                    Expanded Clips
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyPresetState('expanded', 'tools')}
+                    className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
+                      forcedMode === 'expanded' && forcedTab === 'tools'
+                        ? 'bg-sky-500 text-slate-950'
+                        : 'bg-current/10 hover:bg-current/15'
+                    }`}
+                  >
+                    Expanded Tools
                   </button>
                 </div>
               </div>
@@ -262,11 +275,11 @@ export function BrowserPreviewShell({
                     type="button"
                     onClick={() => {
                       applyPresetState(null);
-                      onTriggerAlert('tray-drop');
+                      onTriggerAlert('clipboard');
                     }}
                     className="flex items-center gap-1 rounded-lg bg-current/10 px-2.5 py-1 text-xs font-medium hover:bg-current/15"
                   >
-                    <VolumeX className="hidden" /> Tray Drop
+                    <VolumeX className="hidden" /> Clip Copied
                   </button>
                 </div>
               </div>
@@ -297,18 +310,23 @@ export function BrowserPreviewShell({
                     </>
                   )}
                 </button>
-                <button
-                  type="button"
-                  onClick={() =>
+                <select
+                  aria-label="Notch Theme"
+                  value={snapshot.settings.theme}
+                  onChange={(e) =>
                     onUpdateSettings({
                       ...snapshot.settings,
-                      theme: effectiveTheme === 'dark' ? 'light' : 'dark',
+                      theme: e.target.value as ThemePreference,
                     })
                   }
-                  className="rounded-lg bg-current/10 px-2.5 py-1 text-xs font-medium hover:bg-current/15"
+                  className="rounded-lg border border-current/15 bg-transparent px-2 py-1 text-xs font-medium"
                 >
-                  Notch Theme: {effectiveTheme === 'dark' ? 'Dark' : 'Light'}
-                </button>
+                  {THEME_OPTIONS.map((t) => (
+                    <option key={t.id} value={t.id} className="bg-slate-900 text-slate-100">
+                      Theme: {t.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <select
@@ -354,9 +372,9 @@ export function BrowserPreviewShell({
         >
           <span>Media: {snapshot.media.hasMedia ? (snapshot.media.isPlaying ? SAMPLE_MEDIA.sourceApp : 'Paused') : EMPTY_MEDIA.title || 'None'}</span>
           <span>·</span>
-          <span>Tray Files: {snapshot.trayItems.length}</span>
+          <span>Motion: {snapshot.settings.motionSpeed}</span>
           <span>·</span>
-          <span>Blur: {snapshot.settings.blurIntensity}%</span>
+          <span>EQ: {snapshot.settings.equalizerPlacement}</span>
         </div>
       </div>
     </div>

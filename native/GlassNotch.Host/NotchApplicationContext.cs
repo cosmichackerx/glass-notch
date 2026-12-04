@@ -21,6 +21,7 @@ public sealed class NotchApplicationContext : ApplicationContext
     private readonly BluetoothService _bluetoothService;
     private readonly FullscreenMonitorService _fullscreenService;
     private readonly TrayDragService _trayDragService;
+    private readonly ClipboardService _clipboardService;
 
     private readonly NotchForm _notchForm;
     private readonly SettingsForm _settingsForm;
@@ -32,6 +33,7 @@ public sealed class NotchApplicationContext : ApplicationContext
 
     private NotchSettings _settings;
     private SystemTelemetry _telemetry = new();
+    private string _lastTelemetryJson = string.Empty;
     private bool _isPaused;
     private bool _lastChargingState;
     private int _lastVolumePercent = -1;
@@ -39,6 +41,7 @@ public sealed class NotchApplicationContext : ApplicationContext
     private int _lastBrightnessPercent = -1;
     private bool _suppressVolumeAlertOnce;
     private bool _suppressBrightnessAlertOnce;
+    private bool _suppressClipboardCaptureOnce;
 
     public NotchApplicationContext(string? customConfigDir, string? devUrl, bool openSettingsOnLaunch)
     {
@@ -50,6 +53,7 @@ public sealed class NotchApplicationContext : ApplicationContext
         _bluetoothService = new BluetoothService();
         _fullscreenService = new FullscreenMonitorService();
         _trayDragService = new TrayDragService();
+        _clipboardService = new ClipboardService();
 
         _appIcon = LoadAppIcon();
 
@@ -93,6 +97,7 @@ public sealed class NotchApplicationContext : ApplicationContext
         _bluetoothService.DeviceConnectionChanged += OnBluetoothConnectionChanged;
         _messageWindow.HotkeyPressed += () => BroadcastUiCommand("toggleExpand");
         _messageWindow.PowerStatusChanged += OnSystemPowerChanged;
+        _messageWindow.ClipboardUpdated += OnSystemClipboardUpdated;
 
         _pollTimer = new System.Windows.Forms.Timer { Interval = 1000 };
         _pollTimer.Tick += (_, _) => RefreshTelemetryAndFullscreen();
@@ -109,7 +114,8 @@ public sealed class NotchApplicationContext : ApplicationContext
         _fullscreenService.RegisterOwnWindow(_settingsForm.Handle);
         _notchForm.UpdateVisualSettings(_settings, _telemetry.WindowsTheme, _telemetry.TransparencyEnabled);
 
-        _ = _messageWindow.RegisterToggleHotkey();
+        _ = _messageWindow.RegisterListeners();
+        CaptureInitialClipboard();
         _bluetoothService.Start();
         await _mediaService.InitializeAsync();
         _pollTimer.Start();
@@ -117,6 +123,43 @@ public sealed class NotchApplicationContext : ApplicationContext
         if (openSettingsOnLaunch)
         {
             await OpenSettingsAsync();
+        }
+    }
+
+    private void CaptureInitialClipboard()
+    {
+        try
+        {
+            if (Clipboard.ContainsText())
+            {
+                _ = _clipboardService.CaptureText(Clipboard.GetText());
+            }
+        }
+        catch
+        {
+            // Clipboard may be locked by another process
+        }
+    }
+
+    private void OnSystemClipboardUpdated()
+    {
+        if (!_settings.Widgets.Clipboard) return;
+        if (_suppressClipboardCaptureOnce)
+        {
+            _suppressClipboardCaptureOnce = false;
+            return;
+        }
+
+        try
+        {
+            if (Clipboard.ContainsText() && _clipboardService.CaptureText(Clipboard.GetText()))
+            {
+                Broadcast("clipboard:update", _clipboardService.GetItems());
+            }
+        }
+        catch
+        {
+            // Ignore transient clipboard access denial
         }
     }
 
@@ -148,6 +191,9 @@ public sealed class NotchApplicationContext : ApplicationContext
                     {
                         _ = _mediaService.SeekAsync(posProp.GetDouble());
                     }
+                    break;
+                case "media:copyTrack":
+                    CopyCurrentTrackToClipboard();
                     break;
                 case "volume:set":
                     if (doc.RootElement.TryGetProperty("percent", out var volProp))
@@ -192,6 +238,12 @@ public sealed class NotchApplicationContext : ApplicationContext
                 case "settings:openFolder":
                     OpenPathInShell(_settingsService.ConfigDirectory);
                     break;
+                case "scratchpad:save":
+                    if (doc.RootElement.TryGetProperty("text", out var textProp))
+                    {
+                        _settings = _settingsService.Save(_settings with { Scratchpad = textProp.GetString() ?? string.Empty });
+                    }
+                    break;
                 case "tray:removeItem":
                     if (doc.RootElement.TryGetProperty("id", out var idProp) && idProp.GetString() is { } id)
                     {
@@ -220,6 +272,26 @@ public sealed class NotchApplicationContext : ApplicationContext
                         _notchForm.BeginInvoke(() => _notchForm.StartNativeFileDrag(paths));
                     }
                     break;
+                case "clipboard:copy":
+                    if (doc.RootElement.TryGetProperty("text", out var clipTextProp) && clipTextProp.GetString() is { } clipText)
+                    {
+                        SetClipboardTextSafely(clipText, "Copied to Clipboard", ClipboardService.BuildPreview(clipText));
+                    }
+                    break;
+                case "clipboard:delete":
+                    if (doc.RootElement.TryGetProperty("id", out var clipIdProp) && clipIdProp.GetString() is { } clipId)
+                    {
+                        _clipboardService.DeleteItem(clipId);
+                        Broadcast("clipboard:update", _clipboardService.GetItems());
+                    }
+                    break;
+                case "clipboard:clear":
+                    _clipboardService.Clear();
+                    Broadcast("clipboard:update", _clipboardService.GetItems());
+                    break;
+                case "tools:snip":
+                    LaunchScreenSnip();
+                    break;
                 case "window:geometry":
                     if (doc.RootElement.TryGetProperty("geometry", out var geoProp))
                     {
@@ -241,6 +313,57 @@ public sealed class NotchApplicationContext : ApplicationContext
         catch
         {
             // Ignore malformed bridge payloads safely
+        }
+    }
+
+    private void CopyCurrentTrackToClipboard()
+    {
+        var media = _mediaService.GetSnapshot();
+        if (!media.HasMedia) return;
+        var summary = string.IsNullOrWhiteSpace(media.Artist)
+            ? media.Title
+            : $"{media.Artist} - {media.Title}";
+        SetClipboardTextSafely(summary, "Track Copied", summary);
+    }
+
+    private void SetClipboardTextSafely(string text, string alertTitle, string alertSubtitle)
+    {
+        _notchForm.BeginInvoke(() =>
+        {
+            try
+            {
+                _suppressClipboardCaptureOnce = true;
+                Clipboard.SetText(text);
+                PushAlert(new LiveAlert
+                {
+                    Id = Guid.NewGuid().ToString("N")[..8],
+                    Kind = "clipboard",
+                    Title = alertTitle,
+                    Subtitle = alertSubtitle,
+                    IsPositive = true,
+                    CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                });
+            }
+            catch
+            {
+                _suppressClipboardCaptureOnce = false;
+            }
+        });
+    }
+
+    private static void LaunchScreenSnip()
+    {
+        try
+        {
+            _ = Process.Start(new ProcessStartInfo
+            {
+                FileName = "ms-screenclip:",
+                UseShellExecute = true,
+            });
+        }
+        catch
+        {
+            // Ignore on older builds without ms-screenclip protocol
         }
     }
 
@@ -436,7 +559,14 @@ public sealed class NotchApplicationContext : ApplicationContext
         };
 
         _notchForm.SetOverlayHidden(_isPaused || fullscreenBlocked);
-        Broadcast("telemetry:update", _telemetry);
+
+        var telemetryEnvelope = JsonSerializer.Serialize(new HostEnvelope<SystemTelemetry>("telemetry:update", _telemetry), JsonOptions);
+        if (!string.Equals(telemetryEnvelope, _lastTelemetryJson, StringComparison.Ordinal))
+        {
+            _lastTelemetryJson = telemetryEnvelope;
+            _notchForm.SendEventJson(telemetryEnvelope);
+            _settingsForm.SendEventJson(telemetryEnvelope);
+        }
     }
 
     private AppSnapshot BuildSnapshot() => new()
@@ -445,6 +575,7 @@ public sealed class NotchApplicationContext : ApplicationContext
         Media = _mediaService.GetSnapshot(),
         Telemetry = _telemetry,
         TrayItems = _trayDragService.GetItems(),
+        ClipboardItems = _clipboardService.GetItems(),
         IsPaused = _isPaused,
         ConfigDir = _settingsService.ConfigDirectory,
         AppVersion = "1.0.0",
@@ -542,15 +673,17 @@ public sealed class NotchApplicationContext : ApplicationContext
 
         public event Action? HotkeyPressed;
         public event Action? PowerStatusChanged;
+        public event Action? ClipboardUpdated;
 
         public EventMessageWindow()
         {
             CreateHandle(new CreateParams());
         }
 
-        public bool RegisterToggleHotkey()
+        public bool RegisterListeners()
         {
             const uint vkN = 0x4E;
+            _ = NativeMethods.AddClipboardFormatListener(Handle);
             return NativeMethods.RegisterHotKey(
                 Handle,
                 HotkeyId,
@@ -568,11 +701,16 @@ public sealed class NotchApplicationContext : ApplicationContext
             {
                 PowerStatusChanged?.Invoke();
             }
+            else if (m.Msg == NativeMethods.WM_CLIPBOARDUPDATE)
+            {
+                ClipboardUpdated?.Invoke();
+            }
             base.WndProc(ref m);
         }
 
         public void Dispose()
         {
+            _ = NativeMethods.RemoveClipboardFormatListener(Handle);
             _ = NativeMethods.UnregisterHotKey(Handle, HotkeyId);
             DestroyHandle();
         }

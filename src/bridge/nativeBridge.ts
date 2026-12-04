@@ -1,4 +1,12 @@
-import type { AppSnapshot, HostCommand, HostEvent, MediaState, SystemTelemetry, TrayFileItem } from '../types/ipc';
+import type {
+  AppSnapshot,
+  ClipboardItem,
+  HostCommand,
+  HostEvent,
+  MediaState,
+  SystemTelemetry,
+  TrayFileItem,
+} from '../types/ipc';
 import { DEFAULT_SETTINGS } from '../utils/settings';
 
 interface WebViewHost {
@@ -44,7 +52,6 @@ export function subscribeHostEvents(handler: (event: HostEvent) => void): () => 
   return () => webview.removeEventListener('message', listener);
 }
 
-// Inline SVG album artwork used exclusively in Browser Preview Mode
 const SAMPLE_ARTWORK_SVG = encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
   <defs>
@@ -137,12 +144,28 @@ export const SAMPLE_TRAY_ITEMS: TrayFileItem[] = [
   },
 ];
 
+export const SAMPLE_CLIPBOARD_ITEMS: ClipboardItem[] = [
+  {
+    id: 'clip-1',
+    text: 'https://github.com/glass-notch/releases/v1.0.0',
+    preview: 'https://github.com/glass-notch/releases/v1.0.0',
+    copiedAt: Date.now() - 60_000,
+  },
+  {
+    id: 'clip-2',
+    text: 'npm run typecheck && npm run lint && npm run test:run',
+    preview: 'npm run typecheck && npm run lint && npm run test:run',
+    copiedAt: Date.now() - 180_000,
+  },
+];
+
 export function createInitialPreviewSnapshot(): AppSnapshot {
   return {
     settings: { ...DEFAULT_SETTINGS, widgets: { ...DEFAULT_SETTINGS.widgets }, alerts: { ...DEFAULT_SETTINGS.alerts } },
     media: { ...SAMPLE_MEDIA },
     telemetry: { ...INITIAL_PREVIEW_TELEMETRY },
     trayItems: [...SAMPLE_TRAY_ITEMS],
+    clipboardItems: [...SAMPLE_CLIPBOARD_ITEMS],
     isPaused: false,
     configDir: '%APPDATA%\\GlassNotch',
     appVersion: '1.0.0',
@@ -162,6 +185,7 @@ export function createInitialNativeSnapshot(): AppSnapshot {
       supportsBrightness: false,
     },
     trayItems: [],
+    clipboardItems: [],
     isPaused: false,
     configDir: '%APPDATA%\\GlassNotch',
     appVersion: '1.0.0',

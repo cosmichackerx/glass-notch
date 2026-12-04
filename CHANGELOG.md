@@ -2,17 +2,26 @@
 
 All notable changes to **Glass Notch** are documented in this file.
 
-## [1.1.0] — 2026-12-03
+## [1.1.0] — 2026-12-04
 
 ### Added
-- **Immersive External Equalizer Wings:** Compact media mode now floats symmetrical glowing equalizer bars outside the left and right edges of the capsule (paired with Win32 `CombineRgn` OS click-through regions), configurable in Settings (`Outside Pill`, `Inside Pill`, or `Off`).
+- **Windows Radio & System Quick Settings (`Controls` tab + No-Media quick pills):** Native `Windows.Devices.Radios.Radio` toggles (`RadioService`) to turn **Wi-Fi** and **Bluetooth** radios on/off directly from Glass Notch, **Sound / Mute**, **Windows Light/Dark OS Mode** switcher (`AppsUseLightTheme` / `SystemUsesLightTheme` + `ImmersiveColorSet` broadcast), **Hover / Click-Only** Focus Guard toggle, **Screen Snip** (`ms-screenclip:`), and **Win Settings** shortcut (`ms-settings:`).
+- **Wi-Fi Radio Live Activity Alert:** Compact pill feedback showing `"Wi-Fi Enabled"` / `"Wi-Fi Disabled"` when toggled.
+- **Immersive External Equalizer Wings:** Compact media mode floats symmetrical glowing equalizer bars outside the left and right edges of the capsule (paired with Win32 `CombineRgn` OS click-through regions), configurable in Settings (`Outside Pill`, `Inside Pill`, or `Off`).
 - **7-Theme Glass Studio:** Added `Aurora`, `Emerald`, `Velvet`, and assistive `Contrast` (`2px` high-contrast rim) alongside `Obsidian`, `Porcelain`, and `Windows Auto`, plus toggleable **Immersive Ambient Halo** and **Assistive Text Size (`Standard` / `Large`)**.
-- **Slow Silky Motion Curves:** Slowed default Framer Motion spring transitions (`stiffness: 155, damping: 24, mass: 1.2`) and added a **Motion Speed** selector (`Slow`, `Balanced`, `Snappy`).
-- **Live Clipboard History (`Clips`) & `Tools` Tab:** Native `WM_CLIPBOARDUPDATE` listener capturing recent text snippets for 1-click reuse, Windows **Screen Snip** (`ms-screenclip:`), **Focus Guard** (`Hover` / `Click-Only` toggle), **Copy Track Info**, and persistent **Quick Scratchpad**.
+- **Slow Silky Motion Curves:** Slowed default Framer Motion spring transitions (`stiffness: 155, damping: 24, mass: 1.2`, `0.36s` duration) with user-selectable **Motion Speed** (`Slow`, `Balanced`, `Snappy`).
+- **Live Clipboard History (`Clips`) & Scratchpad:** Native `WM_CLIPBOARDUPDATE` listener capturing recent text snippets for 1-click reuse plus persistent **Quick Scratchpad**.
 
-### Changed & Fixed
-- **Removed Stopwatch & Timer:** Removed timer/stopwatch from the island and idle pill per user feedback to keep controls focused on media, files, clipboard, and system tools.
-- **Eliminated Top-Left Backdrop Ghost:** Replaced the dual-HWND `BackdropWindow` with single-HWND `DwmExtendFrameIntoClientArea(-1)` + `DwmEnableBlurBehindWindow` + `CombineRgn`, eliminating Z-order ghost strips during expansion.
+### Removed
+- **Quick Tray Removed:** Deleted the `Tray` tab, `TrayDragService`, `FilesDropped` drag-and-drop handlers, and `TrayDrop` alert toggle per user request.
+- **Stopwatch & Timer Removed:** Removed timer/stopwatch per user request to keep focus on media, clipboard, and system quick controls.
+
+### Fixed
+- **Expansion Rendering Glitches Eliminated (`NotchForm.cs` & `NotchOrchestrator.tsx`):**
+  - Replaced `Color.FromArgb(0, 0, 0, 0)` in `OnPaintBackground` with pure GDI `Color.Black` (`alpha = 0` mask under `DwmExtendFrameIntoClientArea(-1)`), eliminating the solid white rounded box behind the expanding pill.
+  - Removed deprecated Windows 7 `DwmEnableBlurBehindWindow` calls (which caused stale blur smears above expanded tabs) and switched to transition-safe settled `ACCENT_ENABLE_ACRYLICBLURBEHIND`.
+  - Switched `<AnimatePresence>` from `mode="popLayout"` to `mode="wait"` with fixed `targetWidth` and `whitespace-nowrap`, eliminating idle `"Expanding..."` overlap and two-line wrapping on `"Now Playing"`.
+  - Fixed Framer Motion `borderRadius` initial-value console warning in `GlassSurface.tsx`.
 
 ## [1.0.0] — 2026-11-29
 

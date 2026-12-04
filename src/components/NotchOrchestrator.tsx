@@ -29,7 +29,6 @@ interface NotchOrchestratorProps {
   forcedTab?: ExpandedTab | null;
   activeAlert: LiveAlert | null;
   onDispatchCommand: (cmd: HostCommand) => void;
-  onPreviewDropFiles?: (files: FileList) => void;
 }
 
 export function NotchOrchestrator({
@@ -39,13 +38,11 @@ export function NotchOrchestrator({
   forcedTab = null,
   activeAlert,
   onDispatchCommand,
-  onPreviewDropFiles,
 }: NotchOrchestratorProps) {
-  const { settings, media, telemetry, trayItems, clipboardItems, isPaused } = snapshot;
+  const { settings, media, telemetry, clipboardItems, isPaused } = snapshot;
 
   const [interactionState, setInteractionState] = useState<'idle' | 'hover-peek' | 'expanded'>('idle');
   const [activeTab, setActiveTab] = useState<ExpandedTab>('overview');
-  const [isDragTarget, setIsDragTarget] = useState(false);
   const [now, setNow] = useState(() => new Date());
 
   const hoverIntentTimer = useRef<number | null>(null);
@@ -57,12 +54,10 @@ export function NotchOrchestrator({
     return () => window.clearInterval(id);
   }, []);
 
-  // Ensure activeTab remains valid if a widget is disabled in Settings
   useEffect(() => {
-    if (activeTab === 'tray' && !settings.widgets.quickTray) setActiveTab('overview');
     if (activeTab === 'clipboard' && !settings.widgets.clipboard) setActiveTab('overview');
     if (activeTab === 'tools' && !settings.widgets.tools) setActiveTab('overview');
-  }, [activeTab, settings.widgets.quickTray, settings.widgets.clipboard, settings.widgets.tools]);
+  }, [activeTab, settings.widgets.clipboard, settings.widgets.tools]);
 
   useEffect(() => {
     if (forcedTab) {
@@ -77,9 +72,6 @@ export function NotchOrchestrator({
         setInteractionState((prev) => (prev === 'expanded' ? 'idle' : 'expanded'));
       } else if (detail.action === 'collapse') {
         setInteractionState('idle');
-      } else if (detail.action === 'expandTray') {
-        setActiveTab('tray');
-        setInteractionState('expanded');
       }
     };
     window.addEventListener('glassnotch:uicommand', handler);
@@ -127,17 +119,14 @@ export function NotchOrchestrator({
         settings.size,
         currentMode,
         showMedia,
-        settings.widgets.quickTray && trayItems.length > 0,
         settings.equalizerPlacement
       ),
-    [
-      settings.size,
-      currentMode,
-      showMedia,
-      settings.widgets.quickTray,
-      trayItems.length,
-      settings.equalizerPlacement,
-    ]
+    [settings.size, currentMode, showMedia, settings.equalizerPlacement]
+  );
+
+  const expandedDimensions = useMemo(
+    () => getPillDimensions(settings.size, 'expanded', showMedia, settings.equalizerPlacement),
+    [settings.size, showMedia, settings.equalizerPlacement]
   );
 
   useEffect(() => {
@@ -203,28 +192,6 @@ export function NotchOrchestrator({
     <div
       className="pointer-events-none flex w-full justify-center"
       style={{ paddingTop: isNativeHost ? 0 : settings.topOffsetPx }}
-      onDragOver={(e) => {
-        if (!settings.widgets.quickTray) return;
-        e.preventDefault();
-        setIsDragTarget(true);
-        if (interactionState !== 'expanded') {
-          setActiveTab('tray');
-          setInteractionState('expanded');
-        }
-      }}
-      onDragLeave={(e) => {
-        if (e.currentTarget === e.target) {
-          setIsDragTarget(false);
-        }
-      }}
-      onDrop={(e) => {
-        if (!settings.widgets.quickTray) return;
-        e.preventDefault();
-        setIsDragTarget(false);
-        if (e.dataTransfer.files.length > 0 && onPreviewDropFiles) {
-          onPreviewDropFiles(e.dataTransfer.files);
-        }
-      }}
     >
       <AnimatePresence>
         {currentMode !== 'hidden' && (
@@ -237,7 +204,6 @@ export function NotchOrchestrator({
             onMouseEnter={handleMouseEnter}
             onMouseLeave={handleMouseLeave}
           >
-            {/* Left Immersive External Equalizer Wing */}
             <AnimatePresence>
               {dimensions.externalWings && (
                 <motion.div
@@ -270,31 +236,30 @@ export function NotchOrchestrator({
               immersiveGlow={settings.immersiveGlow}
               reducedMotion={settings.reducedMotion}
               isNativeHost={isNativeHost}
-              isDragTarget={isDragTarget}
               isAlert={currentMode === 'alert'}
               onClick={handlePillClick}
               className={currentMode === 'expanded' ? 'cursor-default' : 'cursor-pointer'}
             >
-              <AnimatePresence mode="popLayout" initial={false}>
+              {/* mode="wait" guarantees Idle content exits cleanly before Expanded mounts (zero overlap) */}
+              <AnimatePresence mode="wait" initial={false}>
                 {currentMode === 'expanded' ? (
                   <motion.div
                     key="expanded"
-                    initial={settings.reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
+                    initial={settings.reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.98 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={settings.reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.97 }}
-                    transition={{ duration: motionDuration, ease: [0.22, 1, 0.36, 1] }}
-                    className="h-full w-full"
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: Math.min(0.22, motionDuration * 0.6), ease: [0.22, 1, 0.36, 1] }}
+                    className="flex h-full w-full justify-center overflow-hidden"
                   >
                     <ExpandedIslandContent
                       theme={effectiveTheme}
                       settings={settings}
                       media={media}
                       telemetry={telemetry}
-                      trayItems={trayItems}
                       clipboardItems={clipboardItems}
                       activeTab={activeTab}
                       now={now}
-                      isDragTarget={isDragTarget}
+                      targetWidth={expandedDimensions.pillWidth}
                       onSelectTab={setActiveTab}
                       onPlayPause={() => onDispatchCommand({ type: 'media:playPause' })}
                       onNext={() => onDispatchCommand({ type: 'media:next' })}
@@ -304,21 +269,20 @@ export function NotchOrchestrator({
                       onVolumeChange={(p) => onDispatchCommand({ type: 'volume:set', percent: p })}
                       onToggleMute={() => onDispatchCommand({ type: 'volume:toggleMute' })}
                       onBrightnessChange={(p) => onDispatchCommand({ type: 'brightness:set', percent: p })}
+                      onToggleWifi={() => onDispatchCommand({ type: 'system:toggleWifi' })}
+                      onToggleBluetooth={() => onDispatchCommand({ type: 'system:toggleBluetooth' })}
+                      onToggleWindowsTheme={() => onDispatchCommand({ type: 'system:toggleWindowsTheme' })}
                       onOpenSettings={() => onDispatchCommand({ type: 'settings:open' })}
-                      onRemoveTrayItem={(id) => onDispatchCommand({ type: 'tray:removeItem', id })}
-                      onClearTray={() => onDispatchCommand({ type: 'tray:clear' })}
-                      onOpenTrayItem={(path) => onDispatchCommand({ type: 'tray:openItem', path })}
-                      onStartTrayDrag={(paths) => onDispatchCommand({ type: 'tray:startDrag', paths })}
-                      onPreviewDropFiles={(files) => onPreviewDropFiles?.(files)}
+                      onOpenWindowsSettingsPage={(page) =>
+                        onDispatchCommand({ type: 'system:openSettingsPage', page })
+                      }
                       onCopyClipboardItem={(item: ClipboardItem) =>
                         onDispatchCommand({ type: 'clipboard:copy', id: item.id, text: item.text })
                       }
                       onDeleteClipboardItem={(id) => onDispatchCommand({ type: 'clipboard:delete', id })}
                       onClearClipboard={() => onDispatchCommand({ type: 'clipboard:clear' })}
                       onSnipScreen={() => onDispatchCommand({ type: 'tools:snip' })}
-                      onScratchpadChange={(text) => {
-                        onDispatchCommand({ type: 'scratchpad:save', text });
-                      }}
+                      onScratchpadChange={(text) => onDispatchCommand({ type: 'scratchpad:save', text })}
                       onToggleFocusGuard={() =>
                         onDispatchCommand({
                           type: 'settings:save',
@@ -328,24 +292,15 @@ export function NotchOrchestrator({
                           },
                         })
                       }
-                      onToggleHighContrast={() =>
-                        onDispatchCommand({
-                          type: 'settings:save',
-                          settings: {
-                            ...settings,
-                            theme: settings.theme === 'high-contrast' ? 'dark' : 'high-contrast',
-                          },
-                        })
-                      }
                     />
                   </motion.div>
                 ) : currentMode === 'alert' && activeAlert ? (
                   <motion.div
                     key={`alert-${activeAlert.id}`}
-                    initial={settings.reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
+                    initial={settings.reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
                     animate={{ opacity: 1, scale: 1 }}
-                    exit={settings.reducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.95 }}
-                    transition={{ duration: motionDuration * 0.85, ease: [0.22, 1, 0.36, 1] }}
+                    exit={{ opacity: 0 }}
+                    transition={{ duration: 0.12 }}
                     className="h-full w-full"
                   >
                     <LiveAlertContent
@@ -359,10 +314,10 @@ export function NotchOrchestrator({
                 ) : (
                   <motion.div
                     key="idle-or-peek"
-                    initial={settings.reducedMotion ? { opacity: 0 } : { opacity: 0.5 }}
+                    initial={{ opacity: 0.5 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    transition={{ duration: motionDuration * 0.7 }}
+                    transition={{ duration: 0.08 }}
                     className="h-full w-full"
                   >
                     <IdlePillContent
@@ -370,7 +325,6 @@ export function NotchOrchestrator({
                       settings={settings}
                       media={media}
                       telemetry={telemetry}
-                      trayCount={trayItems.length}
                       isHoverPeek={currentMode === 'hover-peek'}
                       now={now}
                       onQuickPlayPause={handleQuickPlayPause}
@@ -380,7 +334,6 @@ export function NotchOrchestrator({
               </AnimatePresence>
             </GlassSurface>
 
-            {/* Right Immersive External Equalizer Wing */}
             <AnimatePresence>
               {dimensions.externalWings && (
                 <motion.div

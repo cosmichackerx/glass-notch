@@ -5,7 +5,6 @@ import type {
   HostEvent,
   MediaState,
   SystemTelemetry,
-  TrayFileItem,
 } from '../types/ipc';
 import { DEFAULT_SETTINGS } from '../utils/settings';
 
@@ -106,9 +105,13 @@ export const INITIAL_PREVIEW_TELEMETRY: SystemTelemetry = {
   batteryPercent: 84,
   isCharging: true,
   isBatterySaver: false,
+  wifiAvailable: true,
+  wifiRadioOn: true,
   wifiConnected: true,
   wifiSsid: 'Studio-5G',
   wifiSignal: 92,
+  bluetoothAvailable: true,
+  bluetoothOn: true,
   volumePercent: 64,
   isMuted: false,
   supportsBrightness: true,
@@ -123,32 +126,11 @@ export const INITIAL_PREVIEW_TELEMETRY: SystemTelemetry = {
   transparencyEnabled: true,
 };
 
-export const SAMPLE_TRAY_ITEMS: TrayFileItem[] = [
-  {
-    id: 'preview-1',
-    name: 'Q4-Design-Specs.pdf',
-    path: 'C:\\Users\\Preview\\Documents\\Q4-Design-Specs.pdf',
-    sizeBytes: 2_480_120,
-    extension: '.pdf',
-    addedAt: Date.now() - 120_000,
-    iconDataUrl: null,
-  },
-  {
-    id: 'preview-2',
-    name: 'Hero-Glass-Render.png',
-    path: 'C:\\Users\\Preview\\Pictures\\Hero-Glass-Render.png',
-    sizeBytes: 1_142_800,
-    extension: '.png',
-    addedAt: Date.now() - 45_000,
-    iconDataUrl: null,
-  },
-];
-
 export const SAMPLE_CLIPBOARD_ITEMS: ClipboardItem[] = [
   {
     id: 'clip-1',
-    text: 'https://github.com/glass-notch/releases/v1.0.0',
-    preview: 'https://github.com/glass-notch/releases/v1.0.0',
+    text: 'https://github.com/glass-notch/releases/v1.1.0',
+    preview: 'https://github.com/glass-notch/releases/v1.1.0',
     copiedAt: Date.now() - 60_000,
   },
   {
@@ -164,11 +146,10 @@ export function createInitialPreviewSnapshot(): AppSnapshot {
     settings: { ...DEFAULT_SETTINGS, widgets: { ...DEFAULT_SETTINGS.widgets }, alerts: { ...DEFAULT_SETTINGS.alerts } },
     media: { ...SAMPLE_MEDIA },
     telemetry: { ...INITIAL_PREVIEW_TELEMETRY },
-    trayItems: [...SAMPLE_TRAY_ITEMS],
     clipboardItems: [...SAMPLE_CLIPBOARD_ITEMS],
     isPaused: false,
     configDir: '%APPDATA%\\GlassNotch',
-    appVersion: '1.0.0',
+    appVersion: '1.1.0',
   };
 }
 
@@ -179,16 +160,19 @@ export function createInitialNativeSnapshot(): AppSnapshot {
     telemetry: {
       ...INITIAL_PREVIEW_TELEMETRY,
       hasBattery: false,
+      wifiAvailable: false,
+      wifiRadioOn: false,
       wifiConnected: false,
       wifiSsid: '',
       wifiSignal: 0,
+      bluetoothAvailable: false,
+      bluetoothOn: false,
       supportsBrightness: false,
     },
-    trayItems: [],
     clipboardItems: [],
     isPaused: false,
     configDir: '%APPDATA%\\GlassNotch',
-    appVersion: '1.0.0',
+    appVersion: '1.1.0',
   };
 }
 

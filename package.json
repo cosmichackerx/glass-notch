@@ -1,6 +1,6 @@
 {
   "name": "glass-notch",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "Floating Windows 10/11 Dynamic Island frosted-glass overlay",

@@ -20,7 +20,7 @@ public sealed class NotchApplicationContext : ApplicationContext
     private readonly AudioService _audioService;
     private readonly BluetoothService _bluetoothService;
     private readonly FullscreenMonitorService _fullscreenService;
-    private readonly TrayDragService _trayDragService;
+    private readonly RadioService _radioService;
     private readonly ClipboardService _clipboardService;
 
     private readonly NotchForm _notchForm;
@@ -42,6 +42,7 @@ public sealed class NotchApplicationContext : ApplicationContext
     private bool _suppressVolumeAlertOnce;
     private bool _suppressBrightnessAlertOnce;
     private bool _suppressClipboardCaptureOnce;
+    private int _radioPollTick;
 
     public NotchApplicationContext(string? customConfigDir, string? devUrl, bool openSettingsOnLaunch)
     {
@@ -52,7 +53,7 @@ public sealed class NotchApplicationContext : ApplicationContext
         _audioService = new AudioService();
         _bluetoothService = new BluetoothService();
         _fullscreenService = new FullscreenMonitorService();
-        _trayDragService = new TrayDragService();
+        _radioService = new RadioService();
         _clipboardService = new ClipboardService();
 
         _appIcon = LoadAppIcon();
@@ -90,7 +91,6 @@ public sealed class NotchApplicationContext : ApplicationContext
         _notchForm.NavigationReady += () => Broadcast("state:snapshot", BuildSnapshot());
         _settingsForm.FrontendMessageReceived += HandleFrontendMessage;
         _settingsForm.NavigationReady += () => Broadcast("state:snapshot", BuildSnapshot());
-        _notchForm.FilesDropped += HandleFilesDropped;
 
         _mediaService.MediaChanged += media => Broadcast("media:update", media);
         _audioService.VolumeChanged += OnSystemVolumeChanged;
@@ -116,8 +116,17 @@ public sealed class NotchApplicationContext : ApplicationContext
 
         _ = _messageWindow.RegisterListeners();
         CaptureInitialClipboard();
+        await _radioService.InitializeAsync();
+        _radioService.RadiosChanged += () =>
+        {
+            if (!_notchForm.IsDisposed)
+            {
+                _notchForm.BeginInvoke(() => RefreshTelemetrySnapshot(initial: false));
+            }
+        };
         _bluetoothService.Start();
         await _mediaService.InitializeAsync();
+        RefreshTelemetrySnapshot(initial: false);
         _pollTimer.Start();
 
         if (openSettingsOnLaunch)
@@ -244,32 +253,19 @@ public sealed class NotchApplicationContext : ApplicationContext
                         _settings = _settingsService.Save(_settings with { Scratchpad = textProp.GetString() ?? string.Empty });
                     }
                     break;
-                case "tray:removeItem":
-                    if (doc.RootElement.TryGetProperty("id", out var idProp) && idProp.GetString() is { } id)
-                    {
-                        _trayDragService.RemoveItem(id);
-                        Broadcast("tray:update", _trayDragService.GetItems());
-                    }
+                case "system:toggleWifi":
+                    _ = ToggleWifiAsync();
                     break;
-                case "tray:clear":
-                    _trayDragService.Clear();
-                    Broadcast("tray:update", _trayDragService.GetItems());
+                case "system:toggleBluetooth":
+                    _ = ToggleBluetoothAsync();
                     break;
-                case "tray:openItem":
-                    if (doc.RootElement.TryGetProperty("path", out var pathProp) && pathProp.GetString() is { } path)
-                    {
-                        OpenPathInShell(Path.GetDirectoryName(path) ?? path);
-                    }
+                case "system:toggleWindowsTheme":
+                    ToggleWindowsTheme();
                     break;
-                case "tray:startDrag":
-                    if (doc.RootElement.TryGetProperty("paths", out var pathsProp) && pathsProp.ValueKind == JsonValueKind.Array)
+                case "system:openSettingsPage":
+                    if (doc.RootElement.TryGetProperty("page", out var pageProp))
                     {
-                        var paths = pathsProp.EnumerateArray()
-                            .Select(x => x.GetString())
-                            .Where(x => !string.IsNullOrWhiteSpace(x))
-                            .Cast<string>()
-                            .ToArray();
-                        _notchForm.BeginInvoke(() => _notchForm.StartNativeFileDrag(paths));
+                        OpenWindowsSettingsPage(pageProp.GetString() ?? "main");
                     }
                     break;
                 case "clipboard:copy":
@@ -399,26 +395,72 @@ public sealed class NotchApplicationContext : ApplicationContext
         BroadcastUiCommand("paused", paused);
     }
 
-    private void HandleFilesDropped(string[] files)
+    private async Task ToggleWifiAsync()
     {
-        if (!_settings.Widgets.QuickTray) return;
-        var added = _trayDragService.AddPaths(files);
-        if (added.Count == 0) return;
-
-        Broadcast("tray:update", _trayDragService.GetItems());
-        BroadcastUiCommand("expandTray");
-
-        if (_settings.Alerts.TrayDrop)
+        var (success, isOn) = await _radioService.ToggleWifiAsync();
+        if (_notchForm.IsDisposed) return;
+        _notchForm.BeginInvoke(() =>
         {
+            RefreshTelemetrySnapshot(initial: false);
             PushAlert(new LiveAlert
             {
                 Id = Guid.NewGuid().ToString("N")[..8],
-                Kind = "tray-drop",
-                Title = $"Added {added.Count} file{(added.Count == 1 ? "" : "s")} to Tray",
-                Subtitle = added[0].Name,
-                IsPositive = true,
+                Kind = "wifi",
+                Title = success ? (isOn ? "Wi-Fi Enabled" : "Wi-Fi Disabled") : "Wi-Fi Unavailable",
+                Subtitle = success ? (isOn ? "Wireless radio turned on" : "Wireless radio turned off") : "No Wi-Fi adapter available",
+                IsPositive = success && isOn,
                 CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             });
+        });
+    }
+
+    private async Task ToggleBluetoothAsync()
+    {
+        var (success, isOn) = await _radioService.ToggleBluetoothAsync();
+        if (_notchForm.IsDisposed) return;
+        _notchForm.BeginInvoke(() =>
+        {
+            RefreshTelemetrySnapshot(initial: false);
+            PushAlert(new LiveAlert
+            {
+                Id = Guid.NewGuid().ToString("N")[..8],
+                Kind = "bluetooth",
+                Title = success ? (isOn ? "Bluetooth Enabled" : "Bluetooth Disabled") : "Bluetooth Unavailable",
+                Subtitle = success ? (isOn ? "Bluetooth radio turned on" : "Bluetooth radio turned off") : "No Bluetooth adapter available",
+                IsPositive = success && isOn,
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            });
+        });
+    }
+
+    private void ToggleWindowsTheme()
+    {
+        _ = PowerNetworkService.ToggleWindowsTheme();
+        RefreshTelemetrySnapshot(initial: false);
+        _notchForm.UpdateVisualSettings(_settings, _telemetry.WindowsTheme, _telemetry.TransparencyEnabled);
+        _settingsForm.ApplyTheme(_settings, _telemetry.WindowsTheme);
+    }
+
+    private static void OpenWindowsSettingsPage(string page)
+    {
+        var uri = page switch
+        {
+            "wifi" => "ms-settings:network-wifi",
+            "bluetooth" => "ms-settings:bluetooth",
+            "display" => "ms-settings:display",
+            _ => "ms-settings:",
+        };
+        try
+        {
+            _ = Process.Start(new ProcessStartInfo
+            {
+                FileName = uri,
+                UseShellExecute = true,
+            });
+        }
+        catch
+        {
+            // Ignore shell URI failures
         }
     }
 
@@ -510,6 +552,12 @@ public sealed class NotchApplicationContext : ApplicationContext
         }
         _lastBrightnessPercent = _telemetry.BrightnessPercent;
 
+        if (++_radioPollTick >= 5)
+        {
+            _radioPollTick = 0;
+            _ = _radioService.RefreshAsync();
+        }
+
         if (_mediaService.GetSnapshot().IsPlaying)
         {
             _ = _mediaService.RefreshAsync();
@@ -545,8 +593,12 @@ public sealed class NotchApplicationContext : ApplicationContext
             IsCharging = charging,
             IsBatterySaver = saver,
             WifiConnected = wifiConn,
+            WifiAvailable = _radioService.WifiAvailable || wifiConn,
+            WifiRadioOn = _radioService.WifiAvailable ? _radioService.WifiOn : wifiConn,
             WifiSsid = wifiSsid,
             WifiSignal = wifiSig,
+            BluetoothAvailable = _radioService.BluetoothAvailable,
+            BluetoothOn = _radioService.BluetoothOn,
             VolumePercent = volPct,
             IsMuted = muted,
             SupportsBrightness = supportsBright,
@@ -574,11 +626,10 @@ public sealed class NotchApplicationContext : ApplicationContext
         Settings = _settings,
         Media = _mediaService.GetSnapshot(),
         Telemetry = _telemetry,
-        TrayItems = _trayDragService.GetItems(),
         ClipboardItems = _clipboardService.GetItems(),
         IsPaused = _isPaused,
         ConfigDir = _settingsService.ConfigDirectory,
-        AppVersion = "1.0.0",
+        AppVersion = "1.1.0",
     };
 
     private void PushAlert(LiveAlert alert) => Broadcast("alert:push", alert);
@@ -659,6 +710,7 @@ public sealed class NotchApplicationContext : ApplicationContext
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _messageWindow.Dispose();
+        _radioService.Dispose();
         _bluetoothService.Dispose();
         _audioService.Dispose();
         _mediaService.Dispose();

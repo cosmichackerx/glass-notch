@@ -4,7 +4,7 @@ import { createInitialPreviewSnapshot, EMPTY_MEDIA } from '../bridge/nativeBridg
 import { NotchOrchestrator } from './NotchOrchestrator';
 
 describe('NotchOrchestrator UI states', () => {
-  it('renders external equalizer wings around compact media pill and expands on click', () => {
+  it('renders external equalizer wings around compact media pill and expands on click', async () => {
     const onDispatch = vi.fn();
     const snapshot = createInitialPreviewSnapshot();
 
@@ -22,7 +22,7 @@ describe('NotchOrchestrator UI states', () => {
     expect(screen.getByTestId('external-eq-right')).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('glass-notch-surface'));
-    expect(screen.getByRole('tab', { name: 'Now Playing' })).toBeInTheDocument();
+    expect(await screen.findByRole('tab', { name: 'Now Playing' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
@@ -30,6 +30,7 @@ describe('NotchOrchestrator UI states', () => {
   });
 
   it('renders graceful desktop AC fallback when no media and no battery exist', () => {
+    const onDispatch = vi.fn();
     const snapshot = createInitialPreviewSnapshot();
     snapshot.media = { ...EMPTY_MEDIA };
     snapshot.telemetry = {
@@ -45,15 +46,22 @@ describe('NotchOrchestrator UI states', () => {
         forcedMode="expanded"
         forcedTab="overview"
         activeAlert={null}
-        onDispatchCommand={vi.fn()}
+        onDispatchCommand={onDispatch}
       />
     );
 
+    expect(screen.queryByRole('tab', { name: /Tray/i })).not.toBeInTheDocument();
     expect(screen.getByText('No Media Playing')).toBeInTheDocument();
     expect(screen.getByText('AC')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Tools' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'Controls' }));
     expect(screen.getByText('External display brightness unavailable')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Bluetooth/i }));
+    expect(onDispatch).toHaveBeenCalledWith({ type: 'system:toggleBluetooth' });
+
+    fireEvent.click(screen.getByRole('button', { name: /OS Mode/i }));
+    expect(onDispatch).toHaveBeenCalledWith({ type: 'system:toggleWindowsTheme' });
   });
 
   it('renders live activity alert pill cleanly', () => {

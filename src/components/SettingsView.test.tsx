@@ -38,6 +38,10 @@ describe('SettingsView', () => {
     fireEvent.click(screen.getByRole('switch', { name: /Reduced Motion/i }));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ reducedMotion: true }));
 
+    expect(screen.getByRole('switch', { name: /Quick Controls & Tools/i })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /Quick Tray/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /File Drop/i })).not.toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /Reset/i }));
     expect(onReset).toHaveBeenCalledTimes(1);
   });

@@ -1,16 +1,13 @@
-import { useRef } from 'react';
 import {
   Battery,
   BatteryCharging,
+  Bluetooth,
+  BluetoothOff,
   Camera,
   Clipboard,
   Copy,
   Disc3,
-  Eye,
-  ExternalLink,
-  File as FileIcon,
-  FolderArchive,
-  GripVertical,
+  Moon,
   MousePointerClick,
   Pause,
   Play,
@@ -21,7 +18,6 @@ import {
   SlidersHorizontal,
   Sun,
   Trash2,
-  UploadCloud,
   Volume2,
   VolumeX,
   Wifi,
@@ -35,9 +31,8 @@ import type {
   MediaState,
   NotchSettings,
   SystemTelemetry,
-  TrayFileItem,
 } from '../types/ipc';
-import { formatClock, formatDateBadge, formatDuration, formatFileSize } from '../utils/formatters';
+import { formatClock, formatDateBadge, formatDuration } from '../utils/formatters';
 import { AudioEqualizer } from './AudioEqualizer';
 
 interface ExpandedIslandContentProps {
@@ -45,11 +40,10 @@ interface ExpandedIslandContentProps {
   settings: NotchSettings;
   media: MediaState;
   telemetry: SystemTelemetry;
-  trayItems: TrayFileItem[];
   clipboardItems: ClipboardItem[];
   activeTab: ExpandedTab;
   now: Date;
-  isDragTarget: boolean;
+  targetWidth: number;
   onSelectTab: (tab: ExpandedTab) => void;
   onPlayPause: () => void;
   onNext: () => void;
@@ -59,19 +53,17 @@ interface ExpandedIslandContentProps {
   onVolumeChange: (percent: number) => void;
   onToggleMute: () => void;
   onBrightnessChange: (percent: number) => void;
+  onToggleWifi: () => void;
+  onToggleBluetooth: () => void;
+  onToggleWindowsTheme: () => void;
   onOpenSettings: () => void;
-  onRemoveTrayItem: (id: string) => void;
-  onClearTray: () => void;
-  onOpenTrayItem: (path: string) => void;
-  onStartTrayDrag: (paths: string[]) => void;
-  onPreviewDropFiles: (files: FileList) => void;
+  onOpenWindowsSettingsPage: (page: 'wifi' | 'bluetooth' | 'display' | 'main') => void;
   onCopyClipboardItem: (item: ClipboardItem) => void;
   onDeleteClipboardItem: (id: string) => void;
   onClearClipboard: () => void;
   onSnipScreen: () => void;
   onScratchpadChange: (text: string) => void;
   onToggleFocusGuard: () => void;
-  onToggleHighContrast: () => void;
 }
 
 export function ExpandedIslandContent({
@@ -79,11 +71,10 @@ export function ExpandedIslandContent({
   settings,
   media,
   telemetry,
-  trayItems,
   clipboardItems,
   activeTab,
   now,
-  isDragTarget,
+  targetWidth,
   onSelectTab,
   onPlayPause,
   onNext,
@@ -93,24 +84,20 @@ export function ExpandedIslandContent({
   onVolumeChange,
   onToggleMute,
   onBrightnessChange,
+  onToggleWifi,
+  onToggleBluetooth,
+  onToggleWindowsTheme,
   onOpenSettings,
-  onRemoveTrayItem,
-  onClearTray,
-  onOpenTrayItem,
-  onStartTrayDrag,
-  onPreviewDropFiles,
+  onOpenWindowsSettingsPage,
   onCopyClipboardItem,
   onDeleteClipboardItem,
   onClearClipboard,
   onSnipScreen,
   onScratchpadChange,
   onToggleFocusGuard,
-  onToggleHighContrast,
 }: ExpandedIslandContentProps) {
   const isDark = theme === 'dark';
   const largeText = settings.textScale === 'large';
-  const dragStartRef = useRef<{ x: number; y: number; paths: string[] } | null>(null);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const surfaceCard = isDark
     ? 'bg-white/[0.06] border border-white/[0.08]'
@@ -125,48 +112,35 @@ export function ExpandedIslandContent({
 
   const allTabs: Array<{ id: ExpandedTab; label: string; enabled: boolean }> = [
     { id: 'overview', label: 'Now Playing', enabled: true },
-    { id: 'tray', label: `Tray${trayItems.length > 0 ? ` (${trayItems.length})` : ''}`, enabled: settings.widgets.quickTray },
     {
       id: 'clipboard',
       label: `Clips${clipboardItems.length > 0 ? ` (${clipboardItems.length})` : ''}`,
       enabled: settings.widgets.clipboard,
     },
-    { id: 'tools', label: 'Tools', enabled: settings.widgets.tools },
+    { id: 'tools', label: 'Controls', enabled: settings.widgets.tools },
   ];
   const tabs = allTabs.filter((t) => t.enabled);
 
-  const handleTrayPointerDown = (e: React.PointerEvent, paths: string[]) => {
-    if (e.button !== 0 || paths.length === 0) return;
-    dragStartRef.current = { x: e.clientX, y: e.clientY, paths };
-  };
-
-  const handleTrayPointerMove = (e: React.PointerEvent) => {
-    const start = dragStartRef.current;
-    if (!start) return;
-    const dx = e.clientX - start.x;
-    const dy = e.clientY - start.y;
-    if (Math.hypot(dx, dy) > 6) {
-      dragStartRef.current = null;
-      onStartTrayDrag(start.paths);
-    }
-  };
-
-  const handleTrayPointerUp = () => {
-    dragStartRef.current = null;
-  };
+  const toggleButtonStyle = (active: boolean) =>
+    active
+      ? {
+          backgroundColor: `${settings.accentColor}26`,
+          borderColor: `${settings.accentColor}75`,
+          color: isDark ? '#F8FAFC' : '#0F172A',
+        }
+      : undefined;
 
   return (
     <div
-      className="flex h-full w-full flex-col justify-between p-3.5"
-      onPointerMove={handleTrayPointerMove}
-      onPointerUp={handleTrayPointerUp}
+      className="mx-auto flex h-full flex-col justify-between p-3.5"
+      style={{ width: targetWidth }}
     >
       {/* Header strip: Tabs + Telemetry + Settings gear */}
       <div className="flex items-center justify-between gap-2">
         <div
           role="tablist"
           aria-label="Glass Notch Views"
-          className={`flex items-center gap-0.5 rounded-full p-0.5 ${
+          className={`flex shrink-0 items-center gap-0.5 rounded-full p-0.5 ${
             isDark ? 'bg-white/[0.07]' : 'bg-slate-900/[0.06]'
           }`}
         >
@@ -179,7 +153,7 @@ export function ExpandedIslandContent({
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectTab(tab.id)}
-                className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all duration-200 ${
+                className={`whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors duration-200 ${
                   active
                     ? isDark
                       ? 'bg-white/16 text-white shadow-sm'
@@ -193,7 +167,7 @@ export function ExpandedIslandContent({
           })}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {settings.widgets.batteryWifi && (
             <div className={`flex items-center gap-1.5 text-[11px] font-semibold ${mutedText}`}>
               {telemetry.hasBattery ? (
@@ -212,9 +186,7 @@ export function ExpandedIslandContent({
                 </span>
               )}
               {telemetry.wifiConnected ? (
-                <span className="flex items-center gap-1" title={`Wi-Fi: ${telemetry.wifiSsid} (${telemetry.wifiSignal}%)`}>
-                  <Wifi className="h-3.5 w-3.5" />
-                </span>
+                <Wifi className="h-3.5 w-3.5" />
               ) : (
                 <WifiOff className="h-3.5 w-3.5 opacity-60" />
               )}
@@ -222,7 +194,7 @@ export function ExpandedIslandContent({
           )}
 
           {settings.widgets.clockDate && (
-            <span className="tabular-nums text-[11px] font-semibold opacity-90">
+            <span className="tabular-nums whitespace-nowrap text-[11px] font-semibold opacity-90">
               {formatClock(now, settings.timeFormat)}
             </span>
           )}
@@ -231,7 +203,7 @@ export function ExpandedIslandContent({
             type="button"
             onClick={onOpenSettings}
             aria-label="Open Settings"
-            title="Settings"
+            title="Glass Notch Settings"
             className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors ${subtleBtn}`}
           >
             <Settings className="h-3.5 w-3.5" />
@@ -245,7 +217,6 @@ export function ExpandedIslandContent({
           {settings.widgets.media && media.hasMedia ? (
             <div className={`flex flex-1 flex-col justify-between rounded-2xl p-3 ${surfaceCard}`}>
               <div className="flex items-center gap-3">
-                {/* Album artwork */}
                 <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl shadow-md ring-1 ring-white/15">
                   {media.artworkDataUrl ? (
                     <img
@@ -263,7 +234,6 @@ export function ExpandedIslandContent({
                   )}
                 </div>
 
-                {/* Track metadata */}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <span
@@ -300,7 +270,6 @@ export function ExpandedIslandContent({
                 </div>
               </div>
 
-              {/* Scrubber + Controls */}
               <div className="mt-2 flex flex-col gap-2">
                 <div className="flex items-center gap-2">
                   <span className={`tabular-nums w-8 text-[10px] font-medium ${mutedText}`}>
@@ -329,7 +298,6 @@ export function ExpandedIslandContent({
                 </div>
 
                 <div className="flex items-center justify-between">
-                  {/* Quick Volume pill */}
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -348,7 +316,6 @@ export function ExpandedIslandContent({
                     </span>
                   </div>
 
-                  {/* Playback transport */}
                   <div className="flex items-center gap-1.5">
                     <button
                       type="button"
@@ -390,7 +357,7 @@ export function ExpandedIslandContent({
               </div>
             </div>
           ) : (
-            /* Graceful No-Media Fallback Card */
+            /* Graceful No-Media Card with Quick Wi-Fi, Bluetooth, Mute Pills */
             <div className={`flex flex-1 flex-col justify-between rounded-2xl p-3.5 ${surfaceCard}`}>
               <div className="flex items-start justify-between">
                 <div>
@@ -412,8 +379,40 @@ export function ExpandedIslandContent({
                 </div>
               </div>
 
-              <div className="flex items-center justify-between gap-3 pt-2">
-                <div className="flex flex-1 items-center gap-2">
+              {/* Quick inline toggles + volume bar */}
+              <div className="flex flex-col gap-2.5 pt-1">
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onToggleWifi}
+                    aria-pressed={telemetry.wifiRadioOn}
+                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
+                    style={toggleButtonStyle(telemetry.wifiRadioOn)}
+                  >
+                    {telemetry.wifiRadioOn ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
+                    Wi-Fi {telemetry.wifiRadioOn ? 'On' : 'Off'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onToggleBluetooth}
+                    aria-pressed={telemetry.bluetoothOn}
+                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
+                    style={toggleButtonStyle(telemetry.bluetoothOn)}
+                  >
+                    {telemetry.bluetoothOn ? <Bluetooth className="h-3 w-3" /> : <BluetoothOff className="h-3 w-3" />}
+                    Bluetooth {telemetry.bluetoothOn ? 'On' : 'Off'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={onSnipScreen}
+                    className={`ml-auto flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
+                  >
+                    <Camera className="h-3 w-3" />
+                    Snip
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
                   <button
                     type="button"
                     onClick={onToggleMute}
@@ -447,127 +446,6 @@ export function ExpandedIslandContent({
               </div>
             </div>
           )}
-        </div>
-      )}
-
-      {activeTab === 'tray' && (
-        <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2 overflow-hidden">
-          <div
-            className={`flex flex-1 flex-col rounded-2xl p-2.5 transition-colors ${surfaceCard} ${
-              isDragTarget ? 'ring-2 ring-sky-400/70' : ''
-            }`}
-          >
-            {trayItems.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-1.5 text-center">
-                <UploadCloud className="h-6 w-6 opacity-75" style={{ color: settings.accentColor }} />
-                <div className="text-[12px] font-semibold">Drop files onto the notch</div>
-                <div className={`text-[11px] ${mutedText}`}>
-                  Hold temporary files here and drag them out anywhere
-                </div>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className={`mt-1 rounded-full px-3 py-1 text-[11px] font-semibold transition-colors ${
-                    isDark ? 'bg-white/10 hover:bg-white/16' : 'bg-slate-900/8 hover:bg-slate-900/14'
-                  }`}
-                >
-                  Add File
-                </button>
-              </div>
-            ) : (
-              <>
-                <div className="glass-scroll flex flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
-                  {trayItems.map((item) => (
-                    <div
-                      key={item.id}
-                      onPointerDown={(e) => handleTrayPointerDown(e, [item.path])}
-                      className={`group flex cursor-grab items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 active:cursor-grabbing ${
-                        isDark ? 'bg-white/[0.05] hover:bg-white/[0.09]' : 'bg-white/60 hover:bg-white/90'
-                      }`}
-                      title="Drag out to another app or Explorer"
-                    >
-                      <div className="flex min-w-0 items-center gap-2">
-                        <GripVertical className="h-3.5 w-3.5 shrink-0 opacity-40 group-hover:opacity-80" />
-                        {item.iconDataUrl ? (
-                          <img src={item.iconDataUrl} alt="" className="h-5 w-5 shrink-0 rounded" />
-                        ) : (
-                          <FileIcon className="h-4 w-4 shrink-0" style={{ color: settings.accentColor }} />
-                        )}
-                        <div className="min-w-0">
-                          <div className="truncate text-[12px] font-semibold">{item.name}</div>
-                          <div className={`tabular-nums text-[10px] ${mutedText}`}>
-                            {formatFileSize(item.sizeBytes)}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex shrink-0 items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onOpenTrayItem(item.path);
-                          }}
-                          aria-label={`Reveal ${item.name}`}
-                          className={`rounded-full p-1 ${subtleBtn}`}
-                        >
-                          <ExternalLink className="h-3 w-3" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onRemoveTrayItem(item.id);
-                          }}
-                          aria-label={`Remove ${item.name}`}
-                          className={`rounded-full p-1 hover:text-rose-400 ${subtleBtn}`}
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                <div className="mt-2 flex items-center justify-between pt-1">
-                  <button
-                    type="button"
-                    onPointerDown={(e) =>
-                      handleTrayPointerDown(
-                        e,
-                        trayItems.map((i) => i.path)
-                      )
-                    }
-                    onClick={() => onStartTrayDrag(trayItems.map((i) => i.path))}
-                    className="flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold text-slate-950"
-                    style={{ backgroundColor: settings.accentColor }}
-                  >
-                    <FolderArchive className="h-3 w-3" />
-                    Drag All ({trayItems.length})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onClearTray}
-                    className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold hover:text-rose-400 ${subtleBtn}`}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    Clear
-                  </button>
-                </div>
-              </>
-            )}
-            <input
-              ref={fileInputRef}
-              type="file"
-              multiple
-              className="hidden"
-              onChange={(e) => {
-                if (e.target.files && e.target.files.length > 0) {
-                  onPreviewDropFiles(e.target.files);
-                }
-              }}
-            />
-          </div>
         </div>
       )}
 
@@ -635,39 +513,88 @@ export function ExpandedIslandContent({
 
       {activeTab === 'tools' && (
         <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2 overflow-hidden">
-          {/* Quick Action Pills: Screen Snip, Assistive Focus Guard, High Contrast */}
+          {/* 2x3 Windows Quick Settings Toggle Grid */}
           <div className="grid grid-cols-3 gap-1.5">
             <button
               type="button"
-              onClick={onSnipScreen}
-              className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
+              onClick={onToggleWifi}
+              aria-pressed={telemetry.wifiRadioOn}
+              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
+              style={toggleButtonStyle(telemetry.wifiRadioOn)}
             >
-              <Camera className="h-3.5 w-3.5" style={{ color: settings.accentColor }} />
-              Screen Snip
+              <span className="flex min-w-0 items-center gap-1.5 truncate">
+                {telemetry.wifiRadioOn ? <Wifi className="h-3.5 w-3.5 shrink-0" /> : <WifiOff className="h-3.5 w-3.5 shrink-0" />}
+                <span className="truncate">{telemetry.wifiConnected && telemetry.wifiSsid ? telemetry.wifiSsid : 'Wi-Fi'}</span>
+              </span>
+              <span className="text-[9px] uppercase opacity-75">{telemetry.wifiRadioOn ? 'On' : 'Off'}</span>
             </button>
+
+            <button
+              type="button"
+              onClick={onToggleBluetooth}
+              aria-pressed={telemetry.bluetoothOn}
+              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
+              style={toggleButtonStyle(telemetry.bluetoothOn)}
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                {telemetry.bluetoothOn ? <Bluetooth className="h-3.5 w-3.5 shrink-0" /> : <BluetoothOff className="h-3.5 w-3.5 shrink-0" />}
+                <span>Bluetooth</span>
+              </span>
+              <span className="text-[9px] uppercase opacity-75">{telemetry.bluetoothOn ? 'On' : 'Off'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleMute}
+              aria-pressed={!telemetry.isMuted}
+              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
+              style={toggleButtonStyle(!telemetry.isMuted)}
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                {telemetry.isMuted ? <VolumeX className="h-3.5 w-3.5 shrink-0 text-rose-400" /> : <Volume2 className="h-3.5 w-3.5 shrink-0" />}
+                <span>Sound</span>
+              </span>
+              <span className="text-[9px] uppercase opacity-75">{telemetry.isMuted ? 'Mute' : 'On'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onToggleWindowsTheme}
+              aria-pressed={telemetry.windowsTheme === 'dark'}
+              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
+              style={toggleButtonStyle(telemetry.windowsTheme === 'dark')}
+            >
+              <span className="flex items-center gap-1.5 truncate">
+                {telemetry.windowsTheme === 'dark' ? <Moon className="h-3.5 w-3.5 shrink-0" /> : <Sun className="h-3.5 w-3.5 shrink-0" />}
+                <span>OS Mode</span>
+              </span>
+              <span className="text-[9px] uppercase opacity-75">{telemetry.windowsTheme === 'dark' ? 'Dark' : 'Light'}</span>
+            </button>
+
             <button
               type="button"
               onClick={onToggleFocusGuard}
-              className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
-              title="Toggle between Hover & Click vs Click-Only expansion"
+              aria-pressed={settings.expandMode === 'click-only'}
+              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
+              style={toggleButtonStyle(settings.expandMode === 'click-only')}
+              title="Toggle Hover & Click vs Click-Only expansion"
             >
-              <MousePointerClick
-                className="h-3.5 w-3.5"
-                style={{ color: settings.expandMode === 'click-only' ? settings.accentColor : undefined }}
-              />
-              {settings.expandMode === 'click-only' ? 'Click-Only' : 'Hover Active'}
+              <span className="flex items-center gap-1.5 truncate">
+                <MousePointerClick className="h-3.5 w-3.5 shrink-0" />
+                <span>{settings.expandMode === 'click-only' ? 'Click Only' : 'Hover'}</span>
+              </span>
             </button>
+
             <button
               type="button"
-              onClick={onToggleHighContrast}
-              className={`flex items-center justify-center gap-1.5 rounded-xl px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
-              title="Toggle Assistive High Contrast theme"
+              onClick={onSnipScreen}
+              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
             >
-              <Eye
-                className="h-3.5 w-3.5"
-                style={{ color: settings.theme === 'high-contrast' ? settings.accentColor : undefined }}
-              />
-              {settings.theme === 'high-contrast' ? 'Contrast On' : 'High Contrast'}
+              <span className="flex items-center gap-1.5 truncate">
+                <Camera className="h-3.5 w-3.5 shrink-0" style={{ color: settings.accentColor }} />
+                <span>Snip</span>
+              </span>
+              <span className="text-[9px] opacity-65">Win</span>
             </button>
           </div>
 
@@ -740,17 +667,27 @@ export function ExpandedIslandContent({
             </div>
           </div>
 
-          {/* Quick Scratchpad Note */}
-          <div className={`flex flex-1 flex-col rounded-2xl px-3 py-2 ${surfaceCard}`}>
+          {/* Quick Scratchpad + Windows Settings shortcut */}
+          <div className={`flex flex-1 items-center gap-2 rounded-2xl px-3 py-1.5 ${surfaceCard}`}>
             <textarea
               aria-label="Quick scratchpad"
               value={settings.scratchpad}
               onChange={(e) => onScratchpadChange(e.target.value)}
-              placeholder="Quick scratchpad — jot down a note, code, or reminder..."
-              className={`glass-scroll h-full w-full resize-none bg-transparent text-[11px] leading-snug placeholder:opacity-50 focus:outline-none ${
+              placeholder="Quick scratchpad..."
+              className={`glass-scroll h-full flex-1 resize-none bg-transparent text-[11px] leading-snug placeholder:opacity-50 focus:outline-none ${
                 isDark ? 'text-slate-100' : 'text-slate-900'
               }`}
             />
+            <button
+              type="button"
+              onClick={() => onOpenWindowsSettingsPage('main')}
+              className={`shrink-0 rounded-lg px-2 py-1 text-[10px] font-semibold ${
+                isDark ? 'bg-white/10 hover:bg-white/16' : 'bg-slate-900/8 hover:bg-slate-900/14'
+              }`}
+              title="Open Windows Settings"
+            >
+              Win Settings
+            </button>
           </div>
         </div>
       )}

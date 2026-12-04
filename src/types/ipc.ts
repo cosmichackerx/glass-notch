@@ -23,14 +23,13 @@ export type MotionSpeed = 'slow' | 'balanced' | 'snappy';
 export type EqualizerPlacement = 'outside' | 'inside' | 'off';
 export type TextScale = 'normal' | 'large';
 export type IslandMode = 'idle' | 'hover-peek' | 'expanded' | 'alert' | 'hidden';
-export type ExpandedTab = 'overview' | 'tray' | 'clipboard' | 'tools';
-export type AlertKind = 'volume' | 'brightness' | 'power' | 'bluetooth' | 'tray-drop' | 'clipboard';
+export type ExpandedTab = 'overview' | 'clipboard' | 'tools';
+export type AlertKind = 'volume' | 'brightness' | 'power' | 'bluetooth' | 'wifi' | 'clipboard';
 
 export interface WidgetToggles {
   media: boolean;
   clockDate: boolean;
   batteryWifi: boolean;
-  quickTray: boolean;
   clipboard: boolean;
   tools: boolean;
 }
@@ -40,7 +39,6 @@ export interface AlertToggles {
   brightness: boolean;
   power: boolean;
   bluetooth: boolean;
-  trayDrop: boolean;
 }
 
 export interface NotchSettings {
@@ -96,9 +94,13 @@ export interface SystemTelemetry {
   batteryPercent: number;
   isCharging: boolean;
   isBatterySaver: boolean;
+  wifiAvailable: boolean;
+  wifiRadioOn: boolean;
   wifiConnected: boolean;
   wifiSsid: string;
   wifiSignal: number; // 0..100
+  bluetoothAvailable: boolean;
+  bluetoothOn: boolean;
   volumePercent: number; // 0..100
   isMuted: boolean;
   supportsBrightness: boolean;
@@ -108,16 +110,6 @@ export interface SystemTelemetry {
   windowsTheme: EffectiveTheme;
   isWindows11: boolean;
   transparencyEnabled: boolean;
-}
-
-export interface TrayFileItem {
-  id: string;
-  name: string;
-  path: string;
-  sizeBytes: number;
-  extension: string;
-  addedAt: number;
-  iconDataUrl: string | null;
 }
 
 export interface ClipboardItem {
@@ -153,7 +145,6 @@ export interface AppSnapshot {
   settings: NotchSettings;
   media: MediaState;
   telemetry: SystemTelemetry;
-  trayItems: TrayFileItem[];
   clipboardItems: ClipboardItem[];
   isPaused: boolean;
   configDir: string;
@@ -170,15 +161,15 @@ export type HostCommand =
   | { type: 'volume:set'; percent: number }
   | { type: 'volume:toggleMute' }
   | { type: 'brightness:set'; percent: number }
+  | { type: 'system:toggleWifi' }
+  | { type: 'system:toggleBluetooth' }
+  | { type: 'system:toggleWindowsTheme' }
+  | { type: 'system:openSettingsPage'; page: 'wifi' | 'bluetooth' | 'display' | 'main' }
   | { type: 'settings:save'; settings: NotchSettings }
   | { type: 'settings:reset' }
   | { type: 'settings:open' }
   | { type: 'settings:close' }
   | { type: 'settings:openFolder' }
-  | { type: 'tray:removeItem'; id: string }
-  | { type: 'tray:clear' }
-  | { type: 'tray:openItem'; path: string }
-  | { type: 'tray:startDrag'; paths: string[] }
   | { type: 'clipboard:copy'; id: string; text: string }
   | { type: 'clipboard:delete'; id: string }
   | { type: 'clipboard:clear' }
@@ -193,7 +184,6 @@ export type HostEvent =
   | { type: 'media:update'; payload: MediaState }
   | { type: 'telemetry:update'; payload: SystemTelemetry }
   | { type: 'settings:update'; payload: NotchSettings }
-  | { type: 'tray:update'; payload: TrayFileItem[] }
   | { type: 'clipboard:update'; payload: ClipboardItem[] }
   | { type: 'alert:push'; payload: LiveAlert }
-  | { type: 'ui:command'; payload: { action: 'toggleExpand' | 'collapse' | 'expandTray' | 'paused'; value?: boolean } };
+  | { type: 'ui:command'; payload: { action: 'toggleExpand' | 'collapse' | 'paused'; value?: boolean } };

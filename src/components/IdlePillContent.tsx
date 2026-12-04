@@ -1,4 +1,4 @@
-import { Battery, BatteryCharging, Disc3, FolderArchive, Wifi, WifiOff } from 'lucide-react';
+import { Battery, BatteryCharging, Disc3, Wifi, WifiOff } from 'lucide-react';
 import { motion } from 'framer-motion';
 import type { EffectiveTheme, MediaState, NotchSettings, SystemTelemetry } from '../types/ipc';
 import { formatClock, getMotionDurationSec } from '../utils/formatters';
@@ -9,7 +9,6 @@ interface IdlePillContentProps {
   settings: NotchSettings;
   media: MediaState;
   telemetry: SystemTelemetry;
-  trayCount: number;
   isHoverPeek: boolean;
   now: Date;
   onQuickPlayPause: (e: React.MouseEvent) => void;
@@ -20,7 +19,6 @@ export function IdlePillContent({
   settings,
   media,
   telemetry,
-  trayCount,
   isHoverPeek,
   now,
   onQuickPlayPause,
@@ -44,7 +42,6 @@ export function IdlePillContent({
     const showInsideEq = settings.equalizerPlacement === 'inside';
     return (
       <div className="flex h-full w-full items-center justify-between gap-2.5 px-2.5">
-        {/* Leading album art thumbnail */}
         <div className="flex min-w-0 flex-1 items-center gap-2">
           <div className="relative h-[22px] w-[22px] shrink-0 overflow-hidden rounded-full ring-1 ring-white/20">
             {media.artworkDataUrl ? (
@@ -74,7 +71,6 @@ export function IdlePillContent({
           </div>
         </div>
 
-        {/* Trailing play/pause on peek, or compact clock/inside equalizer */}
         <div className="flex shrink-0 items-center gap-2">
           {isHoverPeek && (
             <motion.button
@@ -84,7 +80,7 @@ export function IdlePillContent({
               transition={{ duration: getMotionDurationSec(settings.motionSpeed) * 0.7 }}
               onClick={onQuickPlayPause}
               aria-label={media.isPlaying ? 'Pause media' : 'Play media'}
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold whitespace-nowrap transition-colors ${
                 isDark
                   ? 'bg-white/12 text-white hover:bg-white/20'
                   : 'bg-slate-900/10 text-slate-900 hover:bg-slate-900/18'
@@ -116,7 +112,6 @@ export function IdlePillContent({
 
   return (
     <div className="flex h-full w-full items-center justify-between gap-2 px-3.5">
-      {/* Leading telemetry / clock */}
       <div className="flex items-center gap-2">
         <span
           className="h-2 w-2 shrink-0 rounded-full"
@@ -126,15 +121,14 @@ export function IdlePillContent({
           }}
         />
         {settings.widgets.clockDate ? (
-          <span className={`tabular-nums font-semibold tracking-[-0.01em] ${largeText ? 'text-[13px]' : 'text-[12px]'}`}>
+          <span className={`tabular-nums font-semibold tracking-[-0.01em] whitespace-nowrap ${largeText ? 'text-[13px]' : 'text-[12px]'}`}>
             {clockLabel}
           </span>
         ) : (
-          <span className="text-[11px] font-semibold tracking-wide opacity-80">Glass Notch</span>
+          <span className="whitespace-nowrap text-[11px] font-semibold tracking-wide opacity-80">Glass Notch</span>
         )}
       </div>
 
-      {/* Hover peek hint */}
       {isHoverPeek && (
         <motion.span
           initial={settings.reducedMotion ? false : { opacity: 0 }}
@@ -146,20 +140,7 @@ export function IdlePillContent({
         </motion.span>
       )}
 
-      {/* Trailing status badges */}
       <div className="flex items-center gap-2">
-        {settings.widgets.quickTray && trayCount > 0 && (
-          <span
-            className={`tabular-nums flex items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-              isDark ? 'bg-white/10 text-slate-200' : 'bg-slate-900/8 text-slate-700'
-            }`}
-            title={`${trayCount} staged file${trayCount === 1 ? '' : 's'}`}
-          >
-            <FolderArchive className="h-2.5 w-2.5" />
-            {trayCount}
-          </span>
-        )}
-
         {settings.widgets.batteryWifi && (
           <div className="flex items-center gap-1.5">
             {telemetry.hasBattery && (

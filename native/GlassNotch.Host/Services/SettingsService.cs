@@ -111,7 +111,7 @@ public sealed partial class SettingsService
 
         return new NotchSettings
         {
-            Version = 2,
+            Version = 3,
             Theme = theme,
             BlurIntensity = Math.Clamp(input.BlurIntensity, 0, 100),
             AccentColor = accent,

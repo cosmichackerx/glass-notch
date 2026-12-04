@@ -8,7 +8,7 @@ import {
   Settings,
   Sun,
   Volume2,
-  VolumeX,
+  Wifi,
 } from 'lucide-react';
 import type {
   AlertKind,
@@ -35,7 +35,6 @@ interface BrowserPreviewShellProps {
   onTriggerAlert: (kind: AlertKind) => void;
   onToggleMedia: () => void;
   onToggleDesktopBattery: () => void;
-  onPreviewDropFiles: (files: FileList) => void;
   onUpdateSettings: (next: NotchSettings) => void;
   onResetSettings: () => void;
 }
@@ -70,7 +69,6 @@ export function BrowserPreviewShell({
   onTriggerAlert,
   onToggleMedia,
   onToggleDesktopBattery,
-  onPreviewDropFiles,
   onUpdateSettings,
   onResetSettings,
 }: BrowserPreviewShellProps) {
@@ -104,7 +102,6 @@ export function BrowserPreviewShell({
       className="relative flex h-screen w-screen flex-col justify-between overflow-hidden"
       style={{ background: wallpaperInfo.css }}
     >
-      {/* Top Floating Glass Notch Region */}
       <div className="relative z-40 w-full">
         <NotchOrchestrator
           snapshot={snapshot}
@@ -113,11 +110,9 @@ export function BrowserPreviewShell({
           forcedTab={forcedTab}
           activeAlert={activeAlert}
           onDispatchCommand={handleCommand}
-          onPreviewDropFiles={onPreviewDropFiles}
         />
       </div>
 
-      {/* Simulated Background Desktop Window */}
       <div className="pointer-events-none flex flex-1 items-center justify-center px-6">
         {!settingsOpen ? (
           <div
@@ -192,17 +187,6 @@ export function BrowserPreviewShell({
                   </button>
                   <button
                     type="button"
-                    onClick={() => applyPresetState('expanded', 'tray')}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
-                      forcedMode === 'expanded' && forcedTab === 'tray'
-                        ? 'bg-sky-500 text-slate-950'
-                        : 'bg-current/10 hover:bg-current/15'
-                    }`}
-                  >
-                    Expanded Tray
-                  </button>
-                  <button
-                    type="button"
                     onClick={() => applyPresetState('expanded', 'clipboard')}
                     className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
                       forcedMode === 'expanded' && forcedTab === 'clipboard'
@@ -221,7 +205,7 @@ export function BrowserPreviewShell({
                         : 'bg-current/10 hover:bg-current/15'
                     }`}
                   >
-                    Expanded Tools
+                    Expanded Controls
                   </button>
                 </div>
               </div>
@@ -275,11 +259,11 @@ export function BrowserPreviewShell({
                     type="button"
                     onClick={() => {
                       applyPresetState(null);
-                      onTriggerAlert('clipboard');
+                      onTriggerAlert('wifi');
                     }}
                     className="flex items-center gap-1 rounded-lg bg-current/10 px-2.5 py-1 text-xs font-medium hover:bg-current/15"
                   >
-                    <VolumeX className="hidden" /> Clip Copied
+                    <Wifi className="h-3 w-3" /> Wi-Fi
                   </button>
                 </div>
               </div>
@@ -361,7 +345,6 @@ export function BrowserPreviewShell({
         )}
       </div>
 
-      {/* Simulated Windows 11 Taskbar */}
       <div className="pointer-events-none flex justify-center pb-2">
         <div
           className={`flex items-center gap-3 rounded-full border px-4 py-1.5 text-[11px] font-medium backdrop-blur-md ${

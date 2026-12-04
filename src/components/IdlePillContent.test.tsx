@@ -14,7 +14,6 @@ describe('IdlePillContent', () => {
         settings={snapshot.settings}
         media={snapshot.media}
         telemetry={snapshot.telemetry}
-        trayCount={2}
         isHoverPeek={true}
         now={new Date(2026, 10, 29, 17, 30, 0)}
         onQuickPlayPause={onQuickPlayPause}
@@ -28,7 +27,7 @@ describe('IdlePillContent', () => {
     expect(onQuickPlayPause).toHaveBeenCalledTimes(1);
   });
 
-  it('renders clock, tray count, and battery when media is empty', () => {
+  it('renders clock and battery when media is empty without tray badge', () => {
     const snapshot = createInitialPreviewSnapshot();
 
     render(
@@ -37,7 +36,6 @@ describe('IdlePillContent', () => {
         settings={snapshot.settings}
         media={EMPTY_MEDIA}
         telemetry={snapshot.telemetry}
-        trayCount={3}
         isHoverPeek={false}
         now={new Date(2026, 10, 29, 17, 30, 0)}
         onQuickPlayPause={vi.fn()}
@@ -45,7 +43,6 @@ describe('IdlePillContent', () => {
     );
 
     expect(screen.getByText('17:30')).toBeInTheDocument();
-    expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.getByText('84%')).toBeInTheDocument();
   });
 });

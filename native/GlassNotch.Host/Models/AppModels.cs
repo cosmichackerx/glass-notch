@@ -7,7 +7,6 @@ public sealed record WidgetToggles
     public bool Media { get; init; } = true;
     public bool ClockDate { get; init; } = true;
     public bool BatteryWifi { get; init; } = true;
-    public bool QuickTray { get; init; } = true;
     public bool Clipboard { get; init; } = true;
     public bool Tools { get; init; } = true;
 }
@@ -18,12 +17,11 @@ public sealed record AlertToggles
     public bool Brightness { get; init; } = true;
     public bool Power { get; init; } = true;
     public bool Bluetooth { get; init; } = true;
-    public bool TrayDrop { get; init; } = true;
 }
 
 public sealed record NotchSettings
 {
-    public int Version { get; init; } = 2;
+    public int Version { get; init; } = 3;
     public string Theme { get; init; } = "dark";
     public int BlurIntensity { get; init; } = 78;
     public string AccentColor { get; init; } = "#38BDF8";
@@ -79,8 +77,12 @@ public sealed record SystemTelemetry
     public bool IsCharging { get; init; }
     public bool IsBatterySaver { get; init; }
     public bool WifiConnected { get; init; }
+    public bool WifiAvailable { get; init; }
+    public bool WifiRadioOn { get; init; }
     public string WifiSsid { get; init; } = string.Empty;
     public int WifiSignal { get; init; }
+    public bool BluetoothAvailable { get; init; }
+    public bool BluetoothOn { get; init; }
     public int VolumePercent { get; init; }
     public bool IsMuted { get; init; }
     public bool SupportsBrightness { get; init; }
@@ -90,17 +92,6 @@ public sealed record SystemTelemetry
     public string WindowsTheme { get; init; } = "dark";
     public bool IsWindows11 { get; init; } = true;
     public bool TransparencyEnabled { get; init; } = true;
-}
-
-public sealed record TrayFileItem
-{
-    public string Id { get; init; } = string.Empty;
-    public string Name { get; init; } = string.Empty;
-    public string Path { get; init; } = string.Empty;
-    public long SizeBytes { get; init; }
-    public string Extension { get; init; } = string.Empty;
-    public long AddedAt { get; init; }
-    public string? IconDataUrl { get; init; }
 }
 
 public sealed record ClipboardItem
@@ -140,11 +131,10 @@ public sealed record AppSnapshot
     public NotchSettings Settings { get; init; } = new();
     public MediaState Media { get; init; } = new();
     public SystemTelemetry Telemetry { get; init; } = new();
-    public IReadOnlyList<TrayFileItem> TrayItems { get; init; } = Array.Empty<TrayFileItem>();
     public IReadOnlyList<ClipboardItem> ClipboardItems { get; init; } = Array.Empty<ClipboardItem>();
     public bool IsPaused { get; init; }
     public string ConfigDir { get; init; } = string.Empty;
-    public string AppVersion { get; init; } = "1.0.0";
+    public string AppVersion { get; init; } = "1.1.0";
 }
 
 public sealed record HostEnvelope<T>(

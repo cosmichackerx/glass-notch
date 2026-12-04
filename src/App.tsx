@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { AlertKind, AppSnapshot, HostCommand, HostEvent, LiveAlert, NotchSettings, TrayFileItem } from './types/ipc';
+import type { AlertKind, AppSnapshot, HostCommand, HostEvent, LiveAlert, NotchSettings } from './types/ipc';
 import {
   createInitialNativeSnapshot,
   createInitialPreviewSnapshot,
@@ -54,9 +54,6 @@ export function App() {
           break;
         case 'settings:update':
           setSnapshot((prev) => ({ ...prev, settings: normalizeSettings(event.payload) }));
-          break;
-        case 'tray:update':
-          setSnapshot((prev) => ({ ...prev, trayItems: event.payload }));
           break;
         case 'clipboard:update':
           setSnapshot((prev) => ({ ...prev, clipboardItems: event.payload }));
@@ -164,6 +161,56 @@ export function App() {
             telemetry: { ...prev.telemetry, brightnessPercent: cmd.percent },
           }));
           break;
+        case 'system:toggleWifi':
+          setSnapshot((prev) => {
+            const nextWifi = !prev.telemetry.wifiRadioOn;
+            pushAlert({
+              id: String(Date.now()),
+              kind: 'wifi',
+              title: nextWifi ? 'Wi-Fi Turned On' : 'Wi-Fi Turned Off',
+              subtitle: nextWifi ? 'Studio-5G' : 'Radio disabled',
+              isPositive: nextWifi,
+              createdAt: Date.now(),
+            });
+            return {
+              ...prev,
+              telemetry: {
+                ...prev.telemetry,
+                wifiRadioOn: nextWifi,
+                wifiConnected: nextWifi,
+              },
+            };
+          });
+          break;
+        case 'system:toggleBluetooth':
+          setSnapshot((prev) => {
+            const nextBt = !prev.telemetry.bluetoothOn;
+            pushAlert({
+              id: String(Date.now()),
+              kind: 'bluetooth',
+              title: nextBt ? 'Bluetooth Turned On' : 'Bluetooth Turned Off',
+              subtitle: nextBt ? 'Discoverable & active' : 'Radio disabled',
+              isPositive: nextBt,
+              createdAt: Date.now(),
+            });
+            return {
+              ...prev,
+              telemetry: {
+                ...prev.telemetry,
+                bluetoothOn: nextBt,
+              },
+            };
+          });
+          break;
+        case 'system:toggleWindowsTheme':
+          setSnapshot((prev) => ({
+            ...prev,
+            telemetry: {
+              ...prev.telemetry,
+              windowsTheme: prev.telemetry.windowsTheme === 'dark' ? 'light' : 'dark',
+            },
+          }));
+          break;
         case 'settings:save':
           setSnapshot((prev) => ({ ...prev, settings: normalizeSettings(cmd.settings) }));
           break;
@@ -175,24 +222,6 @@ export function App() {
             ...prev,
             settings: { ...prev.settings, scratchpad: cmd.text },
           }));
-          break;
-        case 'tray:removeItem':
-          setSnapshot((prev) => ({
-            ...prev,
-            trayItems: prev.trayItems.filter((item) => item.id !== cmd.id),
-          }));
-          break;
-        case 'tray:clear':
-          setSnapshot((prev) => ({ ...prev, trayItems: [] }));
-          break;
-        case 'tray:startDrag':
-          pushAlert({
-            id: String(Date.now()),
-            kind: 'tray-drop',
-            title: `Dragging ${cmd.paths.length} item${cmd.paths.length === 1 ? '' : 's'}`,
-            subtitle: 'Native DoDragDrop active in Windows build',
-            createdAt: Date.now(),
-          });
           break;
         case 'clipboard:copy':
           pushAlert({
@@ -216,7 +245,7 @@ export function App() {
         case 'tools:snip':
           pushAlert({
             id: String(Date.now()),
-            kind: 'tray-drop',
+            kind: 'clipboard',
             title: 'Screen Snip Ready',
             subtitle: 'Launches Windows Snipping Tool (Win+Shift+S)',
             isPositive: true,
@@ -265,11 +294,11 @@ export function App() {
           isPositive: true,
           createdAt: nowMs,
         },
-        'tray-drop': {
+        wifi: {
           id: String(nowMs),
-          kind: 'tray-drop',
-          title: 'Added to Quick Tray',
-          subtitle: '2 files ready to drag anywhere',
+          kind: 'wifi',
+          title: 'Wi-Fi Turned On',
+          subtitle: 'Connected to Studio-5G',
           isPositive: true,
           createdAt: nowMs,
         },
@@ -285,33 +314,6 @@ export function App() {
       pushAlert(map[kind]);
     },
     [pushAlert, snapshot.telemetry]
-  );
-
-  const handlePreviewDropFiles = useCallback(
-    (files: FileList) => {
-      const added: TrayFileItem[] = Array.from(files).map((file, idx) => ({
-        id: `${Date.now()}-${idx}`,
-        name: file.name,
-        path: file.name,
-        sizeBytes: file.size,
-        extension: file.name.includes('.') ? `.${file.name.split('.').pop() ?? ''}` : '',
-        addedAt: Date.now(),
-        iconDataUrl: null,
-      }));
-      setSnapshot((prev) => ({
-        ...prev,
-        trayItems: [...added, ...prev.trayItems],
-      }));
-      pushAlert({
-        id: String(Date.now()),
-        kind: 'tray-drop',
-        title: `Added ${added.length} file${added.length === 1 ? '' : 's'} to Tray`,
-        subtitle: added[0]?.name,
-        isPositive: true,
-        createdAt: Date.now(),
-      });
-    },
-    [pushAlert]
   );
 
   const effectiveTheme = resolveEffectiveTheme(snapshot.settings.theme, snapshot.telemetry.windowsTheme);
@@ -364,7 +366,6 @@ export function App() {
             },
           }))
         }
-        onPreviewDropFiles={handlePreviewDropFiles}
         onUpdateSettings={handleSettingsChange}
         onResetSettings={() => handleDispatchCommand({ type: 'settings:reset' })}
       />

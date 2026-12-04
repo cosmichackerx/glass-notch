@@ -10,18 +10,20 @@ namespace GlassNotch.Host.UI;
 public sealed class NotchForm : Form
 {
     public event Action<string>? FrontendMessageReceived;
-    public event Action<string[]>? FilesDropped;
     public event Action? NavigationReady;
 
     private readonly WebView2 _webView;
     private readonly string _configDir;
     private readonly string? _devUrl;
     private readonly System.Windows.Forms.Timer _shrinkTimer;
+    private readonly System.Windows.Forms.Timer _acrylicSettleTimer;
 
     private bool _webViewReady;
     private NotchGeometryPayload _currentGeometry = new();
     private NotchSettings _currentSettings = new();
+    private string _windowsTheme = "dark";
     private bool _transparencyEnabled = true;
+    private bool _acrylicActive;
 
     private Rectangle _pendingShrinkBounds;
     private int _pendingShrinkPillW;
@@ -38,18 +40,17 @@ public sealed class NotchForm : Form
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
         BackColor = Color.Black;
-        AllowDrop = true;
         SetStyle(ControlStyles.Selectable | ControlStyles.ResizeRedraw, false);
 
         _webView = new WebView2
         {
             Dock = DockStyle.Fill,
             DefaultBackgroundColor = Color.Transparent,
-            AllowExternalDrop = true,
+            AllowExternalDrop = false,
         };
         Controls.Add(_webView);
 
-        _shrinkTimer = new System.Windows.Forms.Timer { Interval = 560 };
+        _shrinkTimer = new System.Windows.Forms.Timer { Interval = 580 };
         _shrinkTimer.Tick += (_, _) =>
         {
             _shrinkTimer.Stop();
@@ -58,10 +59,15 @@ public sealed class NotchForm : Form
                 _pendingShrinkPillW,
                 _pendingShrinkRadius,
                 _pendingShrinkExternalWings);
+            ScheduleAcrylicSettle();
         };
 
-        DragEnter += OnDragEnter;
-        DragDrop += OnDragDrop;
+        _acrylicSettleTimer = new System.Windows.Forms.Timer { Interval = 460 };
+        _acrylicSettleTimer.Tick += (_, _) =>
+        {
+            _acrylicSettleTimer.Stop();
+            ApplySettledAcrylic();
+        };
     }
 
     protected override bool ShowWithoutActivation => true;
@@ -86,7 +92,9 @@ public sealed class NotchForm : Form
 
     protected override void OnPaintBackground(PaintEventArgs e)
     {
-        e.Graphics.Clear(Color.FromArgb(0, 0, 0, 0));
+        // Under DwmExtendFrameIntoClientArea(-1), pure RGB(0,0,0) maps to alpha=0 transparent
+        // rather than Color.FromArgb(0,0,0,0), eliminating white GDI resize boxes during expansion.
+        e.Graphics.Clear(Color.Black);
     }
 
     protected override void WndProc(ref Message m)
@@ -150,7 +158,7 @@ public sealed class NotchForm : Form
 
     public void UpdateVisualSettings(NotchSettings settings, string windowsTheme, bool transparencyEnabled)
     {
-        _ = windowsTheme;
+        _windowsTheme = windowsTheme;
         _currentSettings = settings;
         _transparencyEnabled = transparencyEnabled;
         ApplyPlacementAndRegion(allowDelay: false);
@@ -167,6 +175,8 @@ public sealed class NotchForm : Form
         if (hidden)
         {
             _shrinkTimer.Stop();
+            _acrylicSettleTimer.Stop();
+            SetAcrylicEnabled(false);
             if (Visible) Hide();
             return;
         }
@@ -182,21 +192,7 @@ public sealed class NotchForm : Form
                 0,
                 0,
                 NativeMethods.SWP_NOMOVE | NativeMethods.SWP_NOSIZE | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_SHOWWINDOW);
-        }
-    }
-
-    public void StartNativeFileDrag(string[] paths)
-    {
-        var existing = paths.Where(p => File.Exists(p) || Directory.Exists(p)).ToArray();
-        if (existing.Length == 0) return;
-        try
-        {
-            var data = new DataObject(DataFormats.FileDrop, existing);
-            _ = DoDragDrop(data, DragDropEffects.Copy | DragDropEffects.Move);
-        }
-        catch
-        {
-            // Ignore canceled drag operations
+            ScheduleAcrylicSettle();
         }
     }
 
@@ -274,11 +270,19 @@ public sealed class NotchForm : Form
         if (!allowDelay || isGrowing || !isShrinking || Bounds.Width < 10 || Bounds.Height < 10)
         {
             _shrinkTimer.Stop();
+            _acrylicSettleTimer.Stop();
+            if (isGrowing)
+            {
+                SetAcrylicEnabled(false);
+            }
             ApplyBoundsAndRegion(targetBounds, pillPhysicalW, targetRadius, externalWings);
+            ScheduleAcrylicSettle();
             return;
         }
 
-        // Wait for the slow Framer Motion contraction to complete before shrinking click-through bounds
+        // Disable acrylic before shrinking and delay Win32 region contraction until spring settles
+        SetAcrylicEnabled(false);
+        _acrylicSettleTimer.Stop();
         _pendingShrinkBounds = targetBounds;
         _pendingShrinkPillW = pillPhysicalW;
         _pendingShrinkRadius = targetRadius;
@@ -286,6 +290,47 @@ public sealed class NotchForm : Form
         _shrinkTimer.Interval = GetShrinkDelayMs();
         _shrinkTimer.Stop();
         _shrinkTimer.Start();
+    }
+
+    private void ScheduleAcrylicSettle()
+    {
+        if (_currentGeometry.ExternalWings || !_transparencyEnabled || _currentSettings.BlurIntensity <= 0)
+        {
+            _acrylicSettleTimer.Stop();
+            SetAcrylicEnabled(false);
+            return;
+        }
+
+        _acrylicSettleTimer.Stop();
+        _acrylicSettleTimer.Interval = _currentSettings.ReducedMotion ? 50 : GetShrinkDelayMs();
+        _acrylicSettleTimer.Start();
+    }
+
+    private void ApplySettledAcrylic()
+    {
+        if (IsDisposed || Handle == IntPtr.Zero || !Visible) return;
+        var enable = !_currentGeometry.ExternalWings && _transparencyEnabled && _currentSettings.BlurIntensity > 0;
+        SetAcrylicEnabled(enable);
+    }
+
+    private void SetAcrylicEnabled(bool enable)
+    {
+        if (Handle == IntPtr.Zero) return;
+        if (!enable)
+        {
+            if (_acrylicActive)
+            {
+                NativeMethods.ApplyAcrylicPolicy(Handle, NativeMethods.ACCENT_DISABLED, 0);
+                _acrylicActive = false;
+            }
+            return;
+        }
+
+        var isLightTheme = _currentSettings.Theme == "light"
+            || (_currentSettings.Theme == "auto" && _windowsTheme == "light");
+        var abgrTint = isLightTheme ? 0x01F4F7FBu : 0x010C1018u;
+        NativeMethods.ApplyAcrylicPolicy(Handle, NativeMethods.ACCENT_ENABLE_ACRYLICBLURBEHIND, abgrTint);
+        _acrylicActive = true;
     }
 
     private void ApplyBoundsAndRegion(Rectangle bounds, int pillPhysicalW, int radiusPx, bool externalWings)
@@ -310,17 +355,6 @@ public sealed class NotchForm : Form
 
         var pillRgn = NativeMethods.CreateRoundRectRgn(pillLeft, 0, pillRight, bounds.Height, pillDiameter, pillDiameter);
         if (pillRgn == IntPtr.Zero) return;
-
-        // Apply DWM blur strictly behind the central glass pill (not behind floating flanking equalizer wings)
-        var enableBlur = _transparencyEnabled && _currentSettings.BlurIntensity > 0;
-        var bb = new NativeMethods.DWM_BLURBEHIND
-        {
-            dwFlags = NativeMethods.DWM_BB_ENABLE | NativeMethods.DWM_BB_BLURREGION,
-            fEnable = enableBlur,
-            hRgnBlur = enableBlur ? pillRgn : IntPtr.Zero,
-            fTransitionOnMaximized = false,
-        };
-        _ = NativeMethods.DwmEnableBlurBehindWindow(Handle, ref bb);
 
         if (!externalWings || bounds.Width <= clampedPillW + 16)
         {
@@ -354,27 +388,12 @@ public sealed class NotchForm : Form
         }
     }
 
-    private void OnDragEnter(object? sender, DragEventArgs e)
-    {
-        if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true)
-        {
-            e.Effect = DragDropEffects.Copy;
-        }
-    }
-
-    private void OnDragDrop(object? sender, DragEventArgs e)
-    {
-        if (e.Data?.GetData(DataFormats.FileDrop) is string[] files && files.Length > 0)
-        {
-            FilesDropped?.Invoke(files);
-        }
-    }
-
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
             _shrinkTimer.Dispose();
+            _acrylicSettleTimer.Dispose();
             _webView.Dispose();
         }
         base.Dispose(disposing);

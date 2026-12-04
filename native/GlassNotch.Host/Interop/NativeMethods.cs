@@ -16,6 +16,9 @@ internal static class NativeMethods
     public const int PBT_APMPOWERSTATUSCHANGE = 0x000A;
     public const int WM_HOTKEY = 0x0312;
     public const int WM_CLIPBOARDUPDATE = 0x031D;
+    public const uint WM_SETTINGCHANGE = 0x001A;
+    public const uint SMTO_ABORTIFHUNG = 0x0002;
+    public static readonly IntPtr HWND_BROADCAST = new(0xFFFF);
     public const int RGN_OR = 2;
 
     public const uint MOD_ALT = 0x0001;
@@ -38,9 +41,6 @@ internal static class NativeMethods
     public const int ACCENT_DISABLED = 0;
     public const int ACCENT_ENABLE_BLURBEHIND = 3;
     public const int ACCENT_ENABLE_ACRYLICBLURBEHIND = 4;
-
-    public const uint DWM_BB_ENABLE = 0x00000001;
-    public const uint DWM_BB_BLURREGION = 0x00000002;
 
     public const int MDT_EFFECTIVE_DPI = 0;
     public const uint MONITOR_DEFAULTTONEAREST = 0x00000002;
@@ -89,17 +89,6 @@ internal static class NativeMethods
         public int Attribute;
         public IntPtr Data;
         public int SizeOfData;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    public struct DWM_BLURBEHIND
-    {
-        public uint dwFlags;
-        [MarshalAs(UnmanagedType.Bool)]
-        public bool fEnable;
-        public IntPtr hRgnBlur;
-        [MarshalAs(UnmanagedType.Bool)]
-        public bool fTransitionOnMaximized;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -157,10 +146,29 @@ internal static class NativeMethods
     public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
     [DllImport("dwmapi.dll")]
-    public static extern int DwmEnableBlurBehindWindow(IntPtr hWnd, ref DWM_BLURBEHIND pBlurBehind);
-
-    [DllImport("dwmapi.dll")]
     public static extern int DwmExtendFrameIntoClientArea(IntPtr hWnd, ref MARGINS pMarInset);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    public static extern IntPtr SendMessageTimeout(
+        IntPtr hWnd,
+        uint Msg,
+        UIntPtr wParam,
+        string lParam,
+        uint fuFlags,
+        uint uTimeout,
+        out UIntPtr lpdwResult);
+
+    public static void BroadcastImmersiveColorSet()
+    {
+        _ = SendMessageTimeout(
+            HWND_BROADCAST,
+            WM_SETTINGCHANGE,
+            UIntPtr.Zero,
+            "ImmersiveColorSet",
+            SMTO_ABORTIFHUNG,
+            250,
+            out _);
+    }
 
     public static void ExtendFrameFullGlass(IntPtr hwnd)
     {

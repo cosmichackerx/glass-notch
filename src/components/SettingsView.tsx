@@ -96,7 +96,6 @@ export function SettingsView({
         isDark ? 'bg-[#0c0f16]/90 text-slate-100' : 'bg-[#f4f7fb]/92 text-slate-900'
       }`}
     >
-      {/* Header */}
       <header
         className={`flex items-center justify-between border-b px-6 py-4 ${
           isDark ? 'border-white/[0.08]' : 'border-slate-900/[0.08]'
@@ -155,9 +154,7 @@ export function SettingsView({
         </div>
       </header>
 
-      {/* Scrollable Sections */}
       <main className="glass-scroll flex-1 space-y-5 overflow-y-auto p-6">
-        {/* Theme & Immersive Appearance */}
         <section aria-labelledby="section-appearance" className={`rounded-2xl p-4 ${cardClass}`}>
           <h2 id="section-appearance" className="mb-3 flex items-center gap-2 text-[13px] font-semibold">
             <Sliders className="h-4 w-4" style={{ color: settings.accentColor }} />
@@ -165,7 +162,6 @@ export function SettingsView({
           </h2>
 
           <div className="space-y-4">
-            {/* Theme Gallery */}
             <div>
               <div className="mb-2 text-[13px] font-medium">Glass Theme Studio</div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -202,7 +198,6 @@ export function SettingsView({
               </div>
             </div>
 
-            {/* Equalizer Placement & Motion Speed */}
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <div className="flex items-center justify-between rounded-xl border border-white/[0.06] px-3 py-2">
                 <div>
@@ -243,7 +238,6 @@ export function SettingsView({
               </div>
             </div>
 
-            {/* Blur Intensity */}
             <div>
               <div className="mb-1.5 flex items-center justify-between text-[13px] font-medium">
                 <label htmlFor="blur-slider">Blur Intensity</label>
@@ -267,7 +261,6 @@ export function SettingsView({
               />
             </div>
 
-            {/* Accent Color */}
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="text-[13px] font-medium">Accent Color</div>
@@ -303,7 +296,6 @@ export function SettingsView({
               </div>
             </div>
 
-            {/* Size Preset & Top Position Offset */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-[13px] font-medium">Notch Size</div>
@@ -354,7 +346,6 @@ export function SettingsView({
               />
             </div>
 
-            {/* Target Monitor */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <div className="text-[13px] font-medium">Display Monitor</div>
@@ -383,7 +374,6 @@ export function SettingsView({
           </div>
         </section>
 
-        {/* Behavior & Assistive Options */}
         <section aria-labelledby="section-behavior" className={`rounded-2xl p-4 ${cardClass}`}>
           <h2 id="section-behavior" className="mb-2 text-[13px] font-semibold">
             Behavior & Assistive Controls
@@ -474,7 +464,6 @@ export function SettingsView({
           </div>
         </section>
 
-        {/* Widgets & Live Activity Alerts */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
           <section aria-labelledby="section-widgets" className={`rounded-2xl p-4 ${cardClass}`}>
             <h2 id="section-widgets" className="mb-2 text-[13px] font-semibold">
@@ -509,15 +498,6 @@ export function SettingsView({
                 onToggle={(v) => update({ widgets: { ...settings.widgets, batteryWifi: v } })}
               />
               <SwitchRow
-                id="widget-tray"
-                label="Quick File Tray"
-                description="Drag-and-drop file staging shelf"
-                checked={settings.widgets.quickTray}
-                accentColor={settings.accentColor}
-                isDark={isDark}
-                onToggle={(v) => update({ widgets: { ...settings.widgets, quickTray: v } })}
-              />
-              <SwitchRow
                 id="widget-clipboard"
                 label="Clipboard History"
                 description="Recent copied text snippets"
@@ -528,8 +508,8 @@ export function SettingsView({
               />
               <SwitchRow
                 id="widget-tools"
-                label="Tools & Scratchpad"
-                description="Screen snip, sliders, assistive toggles"
+                label="Quick Controls & Tools"
+                description="Wi-Fi, Bluetooth, Snip, sliders, scratchpad"
                 checked={settings.widgets.tools}
                 accentColor={settings.accentColor}
                 isDark={isDark}
@@ -579,20 +559,10 @@ export function SettingsView({
                 isDark={isDark}
                 onToggle={(v) => update({ alerts: { ...settings.alerts, bluetooth: v } })}
               />
-              <SwitchRow
-                id="alert-drop"
-                label="Tray Drop Confirmation"
-                description="Confirm when files enter Quick Tray"
-                checked={settings.alerts.trayDrop}
-                accentColor={settings.accentColor}
-                isDark={isDark}
-                onToggle={(v) => update({ alerts: { ...settings.alerts, trayDrop: v } })}
-              />
             </div>
           </section>
         </div>
 
-        {/* Diagnostics footer */}
         <section className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl px-4 py-3 text-[11px] ${cardClass} ${mutedText}`}>
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-4 w-4 text-emerald-400" />

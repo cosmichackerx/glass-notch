@@ -44,7 +44,7 @@ export const VALID_THEMES: readonly ThemePreference[] = [
 ];
 
 export const DEFAULT_SETTINGS: NotchSettings = {
-  version: 2,
+  version: 3,
   theme: 'dark',
   blurIntensity: 78,
   accentColor: '#38BDF8',
@@ -67,7 +67,6 @@ export const DEFAULT_SETTINGS: NotchSettings = {
     media: true,
     clockDate: true,
     batteryWifi: true,
-    quickTray: true,
     clipboard: true,
     tools: true,
   },
@@ -76,7 +75,6 @@ export const DEFAULT_SETTINGS: NotchSettings = {
     brightness: true,
     power: true,
     bluetooth: true,
-    trayDrop: true,
   },
 };
 
@@ -121,7 +119,7 @@ export function normalizeSettings(input: Partial<NotchSettings> | null | undefin
   const textScale = input.textScale === 'large' || input.textScale === 'normal' ? input.textScale : DEFAULT_SETTINGS.textScale;
 
   return {
-    version: 2,
+    version: 3,
     theme,
     blurIntensity: Math.round(clampNumber(input.blurIntensity ?? DEFAULT_SETTINGS.blurIntensity, 0, 100)),
     accentColor: normalizeHexColor(input.accentColor ?? DEFAULT_SETTINGS.accentColor),
@@ -144,7 +142,6 @@ export function normalizeSettings(input: Partial<NotchSettings> | null | undefin
       media: input.widgets?.media ?? DEFAULT_SETTINGS.widgets.media,
       clockDate: input.widgets?.clockDate ?? DEFAULT_SETTINGS.widgets.clockDate,
       batteryWifi: input.widgets?.batteryWifi ?? DEFAULT_SETTINGS.widgets.batteryWifi,
-      quickTray: input.widgets?.quickTray ?? DEFAULT_SETTINGS.widgets.quickTray,
       clipboard: input.widgets?.clipboard ?? DEFAULT_SETTINGS.widgets.clipboard,
       tools: input.widgets?.tools ?? DEFAULT_SETTINGS.widgets.tools,
     },
@@ -153,7 +150,6 @@ export function normalizeSettings(input: Partial<NotchSettings> | null | undefin
       brightness: input.alerts?.brightness ?? DEFAULT_SETTINGS.alerts.brightness,
       power: input.alerts?.power ?? DEFAULT_SETTINGS.alerts.power,
       bluetooth: input.alerts?.bluetooth ?? DEFAULT_SETTINGS.alerts.bluetooth,
-      trayDrop: input.alerts?.trayDrop ?? DEFAULT_SETTINGS.alerts.trayDrop,
     },
   };
 }

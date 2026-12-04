@@ -95,7 +95,6 @@ export function getMotionSpring(speed: MotionSpeed, isAlert: boolean) {
       ? { type: 'spring' as const, stiffness: 280, damping: 27, mass: 0.95 }
       : { type: 'spring' as const, stiffness: 240, damping: 27, mass: 1.0 };
   }
-  // Default 'slow': silky, unhurried Dynamic Island morph
   return isAlert
     ? { type: 'spring' as const, stiffness: 190, damping: 25, mass: 1.1 }
     : { type: 'spring' as const, stiffness: 155, damping: 24, mass: 1.2 };
@@ -104,7 +103,7 @@ export function getMotionSpring(speed: MotionSpeed, isAlert: boolean) {
 export function getMotionDurationSec(speed: MotionSpeed): number {
   if (speed === 'snappy') return 0.16;
   if (speed === 'balanced') return 0.25;
-  return 0.38;
+  return 0.36;
 }
 
 export function getCollapseGraceMs(speed: MotionSpeed): number {
@@ -117,7 +116,6 @@ export function getPillDimensions(
   size: NotchSizePreset,
   mode: IslandMode,
   hasMedia: boolean,
-  hasTrayBadge: boolean,
   equalizerPlacement: EqualizerPlacement = 'outside'
 ): PillDimensions {
   const scale = size === 'compact' ? 0.9 : size === 'large' ? 1.1 : 1;
@@ -135,7 +133,7 @@ export function getPillDimensions(
 
   if (mode === 'expanded') {
     const w = Math.round(448 * scale);
-    const h = Math.round(244 * (size === 'compact' ? 0.94 : size === 'large' ? 1.06 : 1));
+    const h = Math.round(272 * (size === 'compact' ? 0.94 : size === 'large' ? 1.06 : 1));
     return {
       width: w,
       height: h,
@@ -160,7 +158,7 @@ export function getPillDimensions(
   }
 
   const showWings = hasMedia && equalizerPlacement === 'outside';
-  const wingSpan = showWings ? Math.round(84 * scale) : 0;
+  const wingSpan = showWings ? Math.round(88 * scale) : 0;
 
   if (mode === 'hover-peek') {
     const pillW = Math.round((hasMedia ? 296 : 254) * scale);
@@ -176,13 +174,7 @@ export function getPillDimensions(
   }
 
   // Idle state
-  let baseWidth = 194;
-  if (hasMedia) {
-    baseWidth = equalizerPlacement === 'outside' ? 236 : 258;
-  } else if (hasTrayBadge) {
-    baseWidth = 216;
-  }
-
+  const baseWidth = hasMedia ? (equalizerPlacement === 'outside' ? 236 : 258) : 194;
   const pillW = Math.round(baseWidth * scale);
   const pillH = Math.round((hasMedia ? 36 : 34) * scale);
   return {

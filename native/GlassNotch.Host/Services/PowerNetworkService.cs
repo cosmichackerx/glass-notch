@@ -118,6 +118,30 @@ public static class PowerNetworkService
         return (theme, transparency);
     }
 
+    public static string ToggleWindowsTheme()
+    {
+        var current = ReadPersonalization().WindowsTheme;
+        var nextLightVal = current == "dark" ? 1 : 0;
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                writable: true);
+            if (key is not null)
+            {
+                key.SetValue("AppsUseLightTheme", nextLightVal, RegistryValueKind.DWord);
+                key.SetValue("SystemUsesLightTheme", nextLightVal, RegistryValueKind.DWord);
+                NativeMethods.BroadcastImmersiveColorSet();
+            }
+        }
+        catch
+        {
+            // Ignore registry write failures
+        }
+
+        return nextLightVal == 1 ? "light" : "dark";
+    }
+
     public static IReadOnlyList<MonitorDescriptor> EnumerateMonitors()
     {
         var screens = Screen.AllScreens;

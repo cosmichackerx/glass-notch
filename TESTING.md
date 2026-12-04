@@ -1,4 +1,4 @@
-# Testing & Quality Assurance — Glass Notch v1.0.0
+# Testing & Quality Assurance — Glass Notch v1.1.0
 
 ## 1. Automated Verification Summary
 
@@ -6,11 +6,11 @@
 | :--- | :--- | :--- | :--- |
 | **TypeScript Strict Check** (`npm run typecheck`) | `src/**/*` (`strict: true`, `noImplicitAny`) | **PASSED** | 0 errors |
 | **ESLint** (`npm run lint`) | `src/**/*.{ts,tsx}`, `@typescript-eslint/no-explicit-any: error` | **PASSED** | 0 errors, 0 warnings |
-| **Vitest Unit & Component Suite** (`npm run test:run`) | 8 test files, 22 tests (`formatters`, `settings`, `useTimer`, `IdlePillContent`, `LiveAlertContent`, `ExpandedIslandContent`, `NotchOrchestrator`, `SettingsView`) | **PASSED** | 22 / 22 passing |
-| **Browser UI Preview Audit** (Chromium @ `1280×800`) | 10 UI states across Dark & Light wallpapers | **PASSED** | 0 console errors, 0 page exceptions; screenshots archived |
+| **Vitest Unit & Component Suite** (`npm run test:run`) | 7 test files, 21 tests (`formatters`, `settings`, `IdlePillContent`, `LiveAlertContent`, `ExpandedIslandContent`, `NotchOrchestrator`, `SettingsView`) | **PASSED** | 21 / 21 passing |
+| **Browser UI Preview Audit** (Chromium @ `1280×800`) | Idle External EQ, Expanded Controls 2×3 Grid, Expanded No-Media, Wi-Fi Alert, Settings Studio | **PASSED** | 0 console errors, 0 page exceptions; Tray & Stopwatch absent |
 | **.NET 8 Release Build & Analyzers** | `GlassNotch.Host` + `GlassNotch.Tests` (`TreatWarningsAsErrors`, `AnalysisLevel=latest-recommended`) | **PASSED** | 0 errors, 0 warnings |
-| **Packaging** (`scripts/build.ps1` + NSIS 3.11) | `dist/GlassNotch-Portable.exe` & `dist/GlassNotch-Setup.exe` | **PASSED** | Both built cleanly |
-| **.NET xUnit Execution** (`dotnet test`) | 7 tests in `HostServicesTests.cs` | **BLOCKED on this host** | Blocked by Windows 11 Smart App Control (`0x800711C7`) loading unsigned `GlassNotch.Tests.dll` |
+| **Packaging** (`scripts/build.ps1` + NSIS 3.11) | `dist/GlassNotch-Portable.exe` & `dist/GlassNotch-Setup.exe` | **PASSED** | `75.17 MB` portable, `68.62 MB` (`71,957,896` bytes) installer |
+| **.NET xUnit Execution** (`dotnet test`) | 9 tests in `HostServicesTests.cs` | **BLOCKED on this host** | Blocked by Windows 11 Smart App Control (`0x800711C7`) loading unsigned `GlassNotch.Tests.dll` |
 | **Live E2E Smoke & RAM/CPU Profiling** (`scripts/smoke-test.ps1`) | Cold start, live WebView2 HWND, RAM/CPU | **BLOCKED on this host** | Blocked by Windows 11 Smart App Control (`0x800711C7`) executing unsigned `GlassNotch.exe` / `GlassNotch-Portable.exe` |
 
 ### Why Native Execution Is Blocked on This Build Machine
@@ -25,7 +25,7 @@
 Once signed (or run on a test host without Smart App Control blocking unsigned local builds):
 
 ```powershell
-# 1. Run .NET xUnit unit tests (7 tests covering Settings, Geometry/DPI, Fullscreen heuristic, Media name parsing, WebView2 embedded resources)
+# 1. Run .NET xUnit unit tests (9 tests covering Settings, Clipboard, Geometry/DPI, Fullscreen heuristic, Media name parsing, WebView2 embedded resources)
 $env:NUGET_PACKAGES = "$PWD\.nuget\packages"
 dotnet test native\GlassNotch.Tests\GlassNotch.Tests.csproj -c Release --no-build
 
@@ -61,11 +61,12 @@ Expected targets to verify during profiling:
   - Laptop: Shows battery % and charging bolt; plugging/unplugging AC triggers `"Charger Connected"` / `"On Battery Power"` live activity alert.
   - Desktop PC (no battery, external monitor without WMI brightness): Displays `"AC"` power indicator cleanly without `"0%"` errors, and Utilities tab gracefully states `"External display brightness unavailable"`.
 
-### Live Activity Pop-Ups & Quick File Tray
+### Live Activity Pop-Ups & System Quick Controls
 - [ ] **Volume & Mute Keys:** Hardware volume keys trigger compact Volume alert pill with animated bar and percentage.
 - [ ] **Brightness Keys (Laptop):** Display brightness change triggers compact amber Brightness alert pill.
-- [ ] **Bluetooth Headphones:** Connecting Bluetooth headphones triggers `"<Device Name> · Connected"` pop-up.
-- [ ] **Quick Tray Drag-and-Drop:** Drag 1+ files from File Explorer onto the idle pill -> auto-expands into `Tray`, displays file names/sizes/icons -> drag file out from Quick Tray back into Desktop/Explorer -> clear tray.
+- [ ] **Wi-Fi & Bluetooth Toggles (`Controls` tab & No-Media view):** Click Wi-Fi and Bluetooth pills to toggle Windows radios on/off via `Windows.Devices.Radios.Radio`; verify matching Windows state and `"Wi-Fi Enabled"` / `"Wi-Fi Disabled"` live alert.
+- [ ] **Windows OS Dark/Light Toggle & Win Settings:** Click **OS Mode** to flip `AppsUseLightTheme` / `SystemUsesLightTheme` live; click **Win Settings** to launch `ms-settings:`.
+- [ ] **Expand Transition & DWM Glass Check:** Repeatedly hover/click to expand & collapse over light/dark windows; verify zero white resize boxes, zero top-center DWM smear, and zero text overlap or wrapping.
 
 ### Appearance, Accessibility & Persistence
 - [ ] **Dark / Light / Auto Theme on Light & Dark Wallpapers:** Verify legible contrast and native Acrylic blur (plus graceful fallback when Windows Transparency Effects are disabled).

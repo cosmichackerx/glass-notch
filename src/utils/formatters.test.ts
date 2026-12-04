@@ -43,10 +43,10 @@ describe('formatters', () => {
   });
 
   it('computes scaled dimensions and external equalizer wings in compact media mode', () => {
-    const idleNoMedia = getPillDimensions('standard', 'idle', false, false, 'outside');
-    const idleMediaOutside = getPillDimensions('standard', 'idle', true, false, 'outside');
-    const idleMediaInside = getPillDimensions('standard', 'idle', true, false, 'inside');
-    const expanded = getPillDimensions('standard', 'expanded', true, false, 'outside');
+    const idleNoMedia = getPillDimensions('standard', 'idle', false, 'outside');
+    const idleMediaOutside = getPillDimensions('standard', 'idle', true, 'outside');
+    const idleMediaInside = getPillDimensions('standard', 'idle', true, 'inside');
+    const expanded = getPillDimensions('standard', 'expanded', true, 'outside');
 
     expect(idleNoMedia.externalWings).toBe(false);
     expect(idleMediaOutside.externalWings).toBe(true);

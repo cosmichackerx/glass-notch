@@ -1,11 +1,12 @@
 import {
   BatteryCharging,
   Bluetooth,
-  CheckCircle2,
   ClipboardCheck,
   Sun,
   Volume2,
   VolumeX,
+  Wifi,
+  WifiOff,
   Zap,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -47,8 +48,12 @@ export function LiveAlertContent({
         );
       case 'bluetooth':
         return <Bluetooth className="h-4 w-4 text-sky-400" />;
-      case 'tray-drop':
-        return <CheckCircle2 className="h-4 w-4 text-emerald-400" />;
+      case 'wifi':
+        return alert.isPositive === false ? (
+          <WifiOff className="h-4 w-4 text-amber-400" />
+        ) : (
+          <Wifi className="h-4 w-4 text-emerald-400" />
+        );
       case 'clipboard':
         return <ClipboardCheck className="h-4 w-4 text-sky-400" />;
     }
@@ -68,19 +73,17 @@ export function LiveAlertContent({
           : accentColor;
 
   const statusBadgeText =
-    alert.kind === 'bluetooth'
+    alert.kind === 'bluetooth' || alert.kind === 'wifi'
       ? alert.isPositive === false
-        ? 'Offline'
-        : 'Connected'
+        ? 'Off'
+        : 'On'
       : alert.kind === 'power'
         ? alert.isPositive
           ? 'AC Power'
           : 'Battery'
-        : alert.kind === 'tray-drop'
-          ? 'Staged'
-          : alert.kind === 'clipboard'
-            ? 'Copied'
-            : null;
+        : alert.kind === 'clipboard'
+          ? 'Copied'
+          : null;
 
   return (
     <div className="flex h-full w-full items-center justify-between gap-2.5 px-3.5">

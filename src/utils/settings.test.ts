@@ -5,8 +5,11 @@ describe('settings validation and normalization', () => {
   it('returns default settings for null or undefined input', () => {
     const normalized = normalizeSettings(null);
     expect(normalized).toEqual(DEFAULT_SETTINGS);
+    expect(normalized.version).toBe(3);
     expect(normalized.motionSpeed).toBe('slow');
     expect(normalized.equalizerPlacement).toBe('outside');
+    expect('quickTray' in normalized.widgets).toBe(false);
+    expect('trayDrop' in normalized.alerts).toBe(false);
   });
 
   it('clamps numeric bounds and rejects invalid enums', () => {

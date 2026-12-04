@@ -74,12 +74,13 @@ public sealed class HostServicesTests : IDisposable
             MonitorIndex = -2,
         });
 
+        Assert.Equal(3, normalized.Version);
         Assert.Equal("dark", normalized.Theme);
         Assert.Equal(100, normalized.BlurIntensity);
         Assert.Equal("#38BDF8", normalized.AccentColor);
         Assert.Equal("standard", normalized.Size);
         Assert.Equal(4, normalized.TopOffsetPx);
-        Assert.Equal(400, normalized.HoverDelayMs);
+        Assert.Equal(500, normalized.HoverDelayMs);
         Assert.Equal(0, normalized.MonitorIndex);
     }
 

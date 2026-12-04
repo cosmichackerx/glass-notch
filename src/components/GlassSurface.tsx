@@ -14,7 +14,6 @@ interface GlassSurfaceProps {
   immersiveGlow: boolean;
   reducedMotion: boolean;
   isNativeHost: boolean;
-  isDragTarget?: boolean;
   isAlert?: boolean;
   className?: string;
   children: ReactNode;
@@ -110,7 +109,6 @@ export function GlassSurface({
   immersiveGlow,
   reducedMotion,
   isNativeHost,
-  isDragTarget = false,
   isAlert = false,
   className = '',
   children,
@@ -124,13 +122,13 @@ export function GlassSurface({
   const { r, g, b } = hexToRgb(accentColor);
 
   const baseAlpha = palette.isLight
-    ? (isNativeHost ? 0.78 : 0.80) + (100 - blurIntensity) * 0.0014
-    : (isNativeHost ? 0.72 : 0.76) + (100 - blurIntensity) * 0.0016;
+    ? (isNativeHost ? 0.80 : 0.82) + (100 - blurIntensity) * 0.0014
+    : (isNativeHost ? 0.78 : 0.80) + (100 - blurIntensity) * 0.0016;
 
   const backgroundGradient = `linear-gradient(180deg, ${palette.topRgba(baseAlpha)} 0%, ${palette.bottomRgba(baseAlpha)} 100%)`;
 
   const borderWidth = themeId === 'high-contrast' ? 2 : 1;
-  const borderStroke = isDragTarget ? `rgba(${r}, ${g}, ${b}, 0.85)` : palette.border;
+  const borderStroke = palette.border;
 
   const boxShadow = isDark
     ? `0 16px 38px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.20), inset 0 0 0 ${borderWidth}px ${borderStroke}`
@@ -140,7 +138,7 @@ export function GlassSurface({
     ? { duration: 0.14, ease: 'easeOut' as const }
     : getMotionSpring(motionSpeed, isAlert);
 
-  const glowAlpha = isDragTarget ? 0.24 : isAlert ? 0.16 : immersiveGlow ? 0.12 : 0;
+  const glowAlpha = isAlert ? 0.16 : immersiveGlow ? 0.12 : 0;
 
   return (
     <motion.div
@@ -148,6 +146,11 @@ export function GlassSurface({
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
       onClick={onClick}
+      initial={{
+        width,
+        height,
+        borderRadius: radius,
+      }}
       animate={{
         width,
         height,

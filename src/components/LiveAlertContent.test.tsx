@@ -43,8 +43,8 @@ describe('LiveAlertContent', () => {
     expect(screen.getByText('Mute')).toBeInTheDocument();
   });
 
-  it('renders semantic status pills for power, bluetooth, and tray drop alerts', () => {
-    render(
+  it('renders semantic status pills for power and wifi alerts', () => {
+    const { rerender } = render(
       <LiveAlertContent
         alert={{
           id: '3',
@@ -62,5 +62,24 @@ describe('LiveAlertContent', () => {
 
     expect(screen.getByText('Charger Connected')).toBeInTheDocument();
     expect(screen.getByText('AC Power')).toBeInTheDocument();
+
+    rerender(
+      <LiveAlertContent
+        alert={{
+          id: '4',
+          kind: 'wifi',
+          title: 'Wi-Fi Enabled',
+          subtitle: 'Connecting to network',
+          isPositive: true,
+          createdAt: 0,
+        }}
+        theme="dark"
+        accentColor="#38BDF8"
+        reducedMotion={false}
+      />
+    );
+
+    expect(screen.getByText('Wi-Fi Enabled')).toBeInTheDocument();
+    expect(screen.getByText('On')).toBeInTheDocument();
   });
 });

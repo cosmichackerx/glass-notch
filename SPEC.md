@@ -1,4 +1,4 @@
-# Product Specification — Glass Notch v1.0.0
+# Product Specification — Glass Notch v1.1.0
 
 ## 1. Overview
 **Glass Notch** is a lightweight Windows 10/11 desktop utility that places a floating, frosted-glass "Dynamic Island" pill at the top-center of the primary (or selected) monitor. It stays minimal and unobtrusive while idle, responds with fluid 60fps spring animations on hover/click or live system events, provides instant media & utility controls without stealing focus, and auto-hides whenever a fullscreen app or game is active.
@@ -23,12 +23,12 @@
 - **Triggers:**
   - Hovering over the idle pill for a short hover-intent threshold (`140 ms`, prevents accidental flashes when dragging browser tabs) OR clicking the pill OR pressing the global hotkey (`Ctrl+Alt+N`).
   - Moving pointer outside the expanded island collapses it back to Idle after a short grace delay (`280 ms`), unless pinned or while dragging/interacting with controls.
-- **Expanded Island (`~412 × 216 px`, dynamic height by active tab/content):**
-  - Smooth spring morphing (`stiffness: 380, damping: 30`) with synchronized native `SetWindowRgn` updates.
+- **Expanded Island (`~436 × 272 px` standard):**
+  - Smooth, slow spring morphing (`stiffness: 155, damping: 24, mass: 1.2` default) with synchronized native `SetWindowRgn` updates and `AnimatePresence mode="wait"` content transitions.
   - **Tabs / Sections inside Expanded Island:**
-    1. **Overview / Now Playing & System Bar:** Header with live clock + full date, battery % / charging badge (or desktop AC indicator), Wi-Fi SSID/signal indicator, and quick Settings gear button. Main body shows the Media Player card.
-    2. **Quick Tray (File Shelf):** Drag-and-drop staging shelf for holding temporary files across apps.
-    3. **Quick Utilities (Timer / Quick Controls):** Compact countdown timer/stopwatch + volume/brightness quick sliders (gracefully disabling brightness on external desktop monitors without DDC/WMI brightness support).
+    1. **Now Playing (`overview`):** Header with tabs, battery % / charging badge (or desktop AC indicator), Wi-Fi indicator, live clock, and Settings gear button. Main body shows the SMTC Media Player card (with Copy Track button) or a `"No Media Playing"` card featuring quick **Wi-Fi**, **Bluetooth**, and **Snip** toggles plus inline volume bar.
+    2. **Clips (`clipboard`):** Live Windows Clipboard History captured via `WM_CLIPBOARDUPDATE` with 1-click copy, item delete, and clear history actions.
+    3. **Controls (`tools`):** 2×3 quick-settings toggle grid (**Wi-Fi**, **Bluetooth**, **Sound/Mute**, **OS Dark/Light Mode**, **Hover/Click Guard**, **Screen Snip**), live Volume & Brightness sliders, auto-saved **Quick Scratchpad**, and **Win Settings** button.
 
 ### 2.3 Windows Media Widget (SMTC)
 - Integrates natively with `Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager` (Spotify, Chrome/Edge YouTube, VLC, Apple Music, Tidal, etc.).
@@ -47,20 +47,17 @@
   2. **Brightness Change:** WMI `WmiMonitorBrightness` polling/event shows sun icon + animated level bar + percentage (only emitted on supported displays).
   3. **Charger Plugged / Unplugged:** `WM_POWERBROADCAST` shows emerald charging pill (`"Charging · 84%"` or `"On Battery"`).
   4. **Bluetooth Device Connected / Disconnected:** WinRT/DeviceWatcher shows headphones/device icon + device name (`"AirPods Pro Connected"`).
-  5. **File Dropped onto Notch:** Brief confirmation flash (`"Added 2 files to Tray"`).
+  5. **Wi-Fi Radio Toggled / Clipboard Copied:** Brief confirmation flash (`"Wi-Fi Enabled"`, `"Wi-Fi Disabled"`, `"Copied to Clipboard"`).
 
-### 2.6 Quick Tray (File Shelf)
-- Dragging any file(s) from Windows Explorer over the idle pill **auto-expands the island** directly into the Quick Tray drop zone.
-- Dropping files stores lightweight file references (path, filename, size, cached shell icon) in memory / persisted staging list without copying huge files unnecessarily (and validates missing/deleted files automatically).
-- Users can:
-  - Drag any item (or `"Drag All"`) out of the Quick Tray directly into Explorer, Chrome, Discord, Email, etc. via native Win32 `DoDragDrop` (`DataFormats.FileDrop`).
-  - Copy file path, open containing folder, remove individual items, or `"Clear Tray"`.
+### 2.6 Clipboard History & System Radio Control
+- **Clipboard Listener:** `AddClipboardFormatListener` captures text snippets cleanly on `WM_CLIPBOARDUPDATE` into an in-memory history list for 1-click reuse.
+- **WinRT Radio & Personalization Control:** `Windows.Devices.Radios.Radio` toggles Wi-Fi and Bluetooth radios programmatically (without elevation); Windows Dark/Light OS mode updates `HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize` and broadcasts `WM_SETTINGCHANGE("ImmersiveColorSet")`.
 
 ### 2.7 Settings Window
 - Standard Windows desktop window styled with **Windows 11 Mica** (Acrylic/solid fallback on Windows 10), full keyboard accessibility (`Tab`, `Enter`, `Space`, `Esc`), and live instant preview in the Notch:
   - **Appearance:** Theme (`Dark` / `Light` / `Auto` following Windows theme), Blur Intensity (`0–100%`), Accent Color (presets + custom hex), Notch Size (`Compact` / `Standard` / `Large`), Top Offset (`4–24 px`), Monitor selector (when multiple monitors exist).
   - **Behavior:** Auto-hide in fullscreen apps/games (`On` / `Off`), Expand trigger (`Hover + Click` / `Click Only`), Hover delay (`ms`), Global shortcut (`Ctrl+Alt+N`), Reduced Motion toggle, Launch at Windows Startup (`HKCU\...\Run`).
-  - **Widgets & Alerts:** Individual toggles for Media Player, Clock & Date, Battery & Wi-Fi, Quick Tray, Timer/Utilities, and Live Activity Alerts (Volume, Brightness, Power, Bluetooth).
+  - **Widgets & Alerts:** Individual toggles for Media Player, Clock & Date, Battery & Wi-Fi, Clipboard History, Quick Controls & Tools, and Live Activity Alerts (Volume, Brightness, Power, Bluetooth).
   - **Actions:** Reset to Defaults, Open Config Folder (`%APPDATA%\GlassNotch`), Version & Diagnostics readout.
 
 ### 2.8 System Tray Icon

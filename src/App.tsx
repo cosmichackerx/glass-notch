@@ -1,3 +1,4 @@
+import { BEAT_EVENT } from './utils/dynamicAccent';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AlertKind, AppSnapshot, HostCommand, HostEvent, LiveAlert, NotchSettings } from './types/ipc';
 import {
@@ -32,7 +33,7 @@ export function App() {
     setActiveAlert(alert);
     alertTimeoutRef.current = window.setTimeout(() => {
       setActiveAlert(null);
-    }, 3000);
+    }, alert.durationMs ?? 3000);
   }, []);
 
   useEffect(() => {
@@ -60,6 +61,9 @@ export function App() {
           break;
         case 'alert:push':
           pushAlert(event.payload);
+          break;
+        case 'audio:beat':
+          window.dispatchEvent(new Event(BEAT_EVENT));
           break;
         case 'ui:command':
           if (event.payload.action === 'paused') {
@@ -310,6 +314,42 @@ export function App() {
           isPositive: true,
           createdAt: nowMs,
         },
+        charging: {
+          id: String(nowMs),
+          kind: 'charging',
+          title: 'Charging',
+          valuePercent: snapshot.telemetry.batteryPercent,
+          isPositive: true,
+          durationMs: 6500,
+          createdAt: nowMs,
+        },
+        charged: {
+          id: String(nowMs),
+          kind: 'charged',
+          title: 'Fully charged',
+          subtitle: 'You can unplug anytime',
+          valuePercent: 100,
+          isPositive: true,
+          durationMs: 4200,
+          createdAt: nowMs,
+        },
+        usb: {
+          id: String(nowMs),
+          kind: 'usb',
+          title: 'Backup Drive',
+          subtitle: 'Connected as E:',
+          isPositive: true,
+          createdAt: nowMs,
+        },
+        privacy: {
+          id: String(nowMs),
+          kind: 'privacy',
+          title: 'Microphone in use',
+          subtitle: 'Discord',
+          isPositive: false,
+          durationMs: 3400,
+          createdAt: nowMs,
+        },
       };
       pushAlert(map[kind]);
     },
@@ -338,6 +378,13 @@ export function App() {
           onChange={handleSettingsChange}
           onReset={() => handleDispatchCommand({ type: 'settings:reset' })}
           onOpenConfigFolder={() => handleDispatchCommand({ type: 'settings:openFolder' })}
+          onResetPosition={nativeHost ? () => handleDispatchCommand({ type: 'window:resetPosition' }) : undefined}
+          onIslandCommand={nativeHost ? handleDispatchCommand : undefined}
+          onPreviewCharging={
+            nativeHost
+              ? () => handleDispatchCommand({ type: 'charging:preview' })
+              : () => handlePreviewTriggerAlert('charging')
+          }
         />
       </div>
     );

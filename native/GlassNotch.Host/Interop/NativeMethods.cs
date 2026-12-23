@@ -19,7 +19,9 @@ internal static class NativeMethods
     public const uint WM_SETTINGCHANGE = 0x001A;
     public const uint SMTO_ABORTIFHUNG = 0x0002;
     public static readonly IntPtr HWND_BROADCAST = new(0xFFFF);
+    public const int RGN_AND = 1;
     public const int RGN_OR = 2;
+    public const int RGN_DIFF = 4;
 
     public const uint MOD_ALT = 0x0001;
     public const uint MOD_CONTROL = 0x0002;
@@ -30,6 +32,12 @@ internal static class NativeMethods
     public const uint SWP_NOMOVE = 0x0002;
     public const uint SWP_NOACTIVATE = 0x0010;
     public const uint SWP_SHOWWINDOW = 0x0040;
+    public const int VK_LBUTTON = 0x01;
+    public const int VK_RBUTTON = 0x02;
+    public const int VK_ESCAPE = 0x1B;
+
+    [DllImport("user32.dll")]
+    public static extern short GetAsyncKeyState(int vKey);
 
     public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
     public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
@@ -120,6 +128,9 @@ internal static class NativeMethods
 
     [DllImport("gdi32.dll")]
     public static extern IntPtr CreateRectRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect);
+
+    [DllImport("gdi32.dll")]
+    public static extern IntPtr CreateEllipticRgn(int nLeftRect, int nTopRect, int nRightRect, int nBottomRect);
 
     [DllImport("gdi32.dll")]
     public static extern int CombineRgn(IntPtr hrgnDest, IntPtr hrgnSrc1, IntPtr hrgnSrc2, int fnCombineMode);

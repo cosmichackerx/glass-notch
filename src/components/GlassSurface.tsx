@@ -1,7 +1,19 @@
-import type { ReactNode } from 'react';
-import { motion } from 'framer-motion';
-import type { MotionSpeed, ResolvedThemeId } from '../types/ipc';
-import { getMotionDurationSec, getMotionSpring, hexToRgb } from '../utils/formatters';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { motion, useAnimationControls } from 'framer-motion';
+import type { ExpandFeel, HourlyChime, MotionSpeed, ResolvedThemeId, RimLight } from '../types/ipc';
+import { getExpandSpring, getMotionDurationSec, hexToRgb } from '../utils/formatters';
+import { RIM_LIGHT_OPTIONS } from '../utils/settings';
+
+/** The rim's conic gradient: a preset palette, or a travelling highlight in the accent colour. */
+export function rimGradient(rim: RimLight, accentColor: string): string | null {
+  if (rim === 'none') return null;
+  const preset = RIM_LIGHT_OPTIONS.find((o) => o.id === rim);
+  const stops =
+    preset && preset.stops.length > 0
+      ? preset.stops
+      : [`${accentColor}10`, `${accentColor}F0`, `${accentColor}30`, `${accentColor}10`, `${accentColor}90`, `${accentColor}10`];
+  return `conic-gradient(from var(--gn-rim-angle, 0deg), ${stops.join(', ')})`;
+}
 
 interface GlassSurfaceProps {
   width: number;
@@ -15,6 +27,25 @@ interface GlassSurfaceProps {
   reducedMotion: boolean;
   isNativeHost: boolean;
   isAlert?: boolean;
+  /** Flat on the anchored edge (top, or bottom when `dockBottom`), rounded on the free side. */
+  docked?: boolean;
+  /** Concave fillets joining a docked surface to the screen edge (logical px). */
+  earRadius?: number;
+  dockBottom?: boolean;
+  /** Light along the inner edge. */
+  rim?: RimLight;
+  rimMotion?: boolean;
+  rimWidth?: number;
+  /** How solid the glass is (60..100). */
+  glassOpacity?: number;
+  /** Album-art colour washed into the glass, or null. */
+  tintColor?: string | null;
+  expandFeel?: ExpandFeel;
+  /** Hourly chime style; the chime plays whenever `chimeKey` changes. */
+  chime?: HourlyChime;
+  chimeKey?: number;
+  /** The content gives a small sideways nudge whenever this changes. */
+  nudgeKey?: string | null;
   className?: string;
   children: ReactNode;
   onMouseEnter?: () => void;
@@ -110,6 +141,18 @@ export function GlassSurface({
   reducedMotion,
   isNativeHost,
   isAlert = false,
+  docked = false,
+  earRadius = 0,
+  dockBottom = false,
+  rim = 'none',
+  rimMotion = false,
+  rimWidth = 1,
+  glassOpacity = 88,
+  tintColor = null,
+  expandFeel = 'spring',
+  chime = 'off',
+  chimeKey = 0,
+  nudgeKey = null,
   className = '',
   children,
   onMouseEnter,
@@ -121,9 +164,21 @@ export function GlassSurface({
   const blurPx = Math.round((blurIntensity / 100) * 34 + 6);
   const { r, g, b } = hexToRgb(accentColor);
 
-  const baseAlpha = palette.isLight
-    ? (isNativeHost ? 0.80 : 0.82) + (100 - blurIntensity) * 0.0014
-    : (isNativeHost ? 0.78 : 0.80) + (100 - blurIntensity) * 0.0016;
+  // Glass opacity sets the body; less blur nudges it a little more solid
+  const baseAlpha = Math.min(0.96, (glassOpacity / 100) * (palette.isLight ? 0.94 : 0.92) + (100 - blurIntensity) * 0.0008);
+
+  // A small sideways nudge of the content (not the glass, which is cut to its exact shape) on new alerts
+  const nudge = useAnimationControls();
+  const lastNudge = useRef(nudgeKey);
+  useEffect(() => {
+    if (!nudgeKey || nudgeKey === lastNudge.current) return;
+    lastNudge.current = nudgeKey;
+    if (reducedMotion) return;
+    void nudge.start({ x: [0, -4, 4, -2.5, 2, 0], transition: { duration: 0.42, ease: 'easeOut' } });
+  }, [nudgeKey, reducedMotion, nudge]);
+
+  const rimBackground = rimGradient(rim, accentColor);
+  const tint = tintColor ? hexToRgb(tintColor) : null;
 
   const backgroundGradient = `linear-gradient(180deg, ${palette.topRgba(baseAlpha)} 0%, ${palette.bottomRgba(baseAlpha)} 100%)`;
 
@@ -136,11 +191,23 @@ export function GlassSurface({
 
   const springTransition = reducedMotion
     ? { duration: 0.14, ease: 'easeOut' as const }
-    : getMotionSpring(motionSpeed, isAlert);
+    : getExpandSpring(motionSpeed, expandFeel, isAlert);
 
   const glowAlpha = isAlert ? 0.16 : immersiveGlow ? 0.12 : 0;
 
-  return (
+  // Docked shapes are square on the screen-edge side so they read as part of the display edge
+  const edgeRadius = docked ? 0 : radius;
+  const corners = {
+    borderTopLeftRadius: dockBottom ? radius : edgeRadius,
+    borderTopRightRadius: dockBottom ? radius : edgeRadius,
+    borderBottomLeftRadius: dockBottom ? edgeRadius : radius,
+    borderBottomRightRadius: dockBottom ? edgeRadius : radius,
+  };
+  const ear = docked ? earRadius : 0;
+  // Ears continue the edge-side tint of the gradient so the seam is invisible
+  const earColor = dockBottom ? palette.bottomRgba(baseAlpha) : palette.topRgba(baseAlpha);
+
+  const surface = (
     <motion.div
       data-testid="glass-notch-surface"
       onMouseEnter={onMouseEnter}
@@ -149,12 +216,12 @@ export function GlassSurface({
       initial={{
         width,
         height,
-        borderRadius: radius,
+        ...corners,
       }}
       animate={{
         width,
         height,
-        borderRadius: radius,
+        ...corners,
       }}
       transition={springTransition}
       style={{
@@ -207,7 +274,86 @@ export function GlassSurface({
         />
       )}
 
-      <div className="relative z-10 h-full w-full">{children}</div>
+      {/* Album-art colour washing in from the artwork's side */}
+      {tint && (
+        <div
+          aria-hidden="true"
+          data-testid="glass-art-glow"
+          className="pointer-events-none absolute inset-0 transition-opacity duration-700"
+          style={{
+            background: `radial-gradient(120% 140% at 8% 50%, rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.34) 0%, rgba(${tint.r}, ${tint.g}, ${tint.b}, 0.08) 55%, transparent 80%)`,
+          }}
+        />
+      )}
+
+      {/* Hourly chime: a soft accent wash, or a bright band sweeping across */}
+      {chime !== 'off' && chimeKey > 0 && !reducedMotion && (
+        <motion.div
+          key={`chime-${chimeKey}`}
+          aria-hidden="true"
+          data-testid="glass-chime"
+          className="pointer-events-none absolute inset-0"
+          initial={chime === 'glow' ? { opacity: 0 } : { x: '-110%' }}
+          animate={chime === 'glow' ? { opacity: [0, 1, 0] } : { x: '110%' }}
+          transition={{ duration: chime === 'glow' ? 1.8 : 1.3, ease: 'easeInOut' }}
+          style={{
+            background:
+              chime === 'glow'
+                ? `radial-gradient(circle at 50% 50%, rgba(${r}, ${g}, ${b}, 0.42) 0%, transparent 75%)`
+                : `linear-gradient(100deg, transparent 20%, rgba(255,255,255,0.0) 30%, rgba(${r}, ${g}, ${b}, 0.55) 50%, rgba(255,255,255,0.0) 70%, transparent 80%)`,
+          }}
+        />
+      )}
+
+      {/* Rim light: a gradient ring just inside the edge, optionally circulating */}
+      {rimBackground && (
+        <div
+          aria-hidden="true"
+          data-testid="glass-rim"
+          className={`gn-rim pointer-events-none absolute inset-0 ${rimMotion && !reducedMotion ? 'gn-rim-spin' : ''}`}
+          style={{
+            borderRadius: 'inherit',
+            padding: rimWidth,
+            background: rimBackground,
+            opacity: rim === 'accent' ? 0.95 : 0.8,
+          }}
+        />
+      )}
+
+      <motion.div animate={nudge} className="relative z-10 h-full w-full">
+        {children}
+      </motion.div>
     </motion.div>
+  );
+
+  if (ear <= 0) return surface;
+
+  // Each ear is an ear×ear square beside the surface on the edge side, minus a circle centred on its
+  // outer free-side corner: a concave fillet that flares the surface into the screen edge.
+  const earStyle = (side: 'left' | 'right') => {
+    const cx = side === 'left' ? '0' : '100%';
+    const cy = dockBottom ? '0' : '100%';
+    // The drawn curve sits ~1.5px inside the native region's circle: the region clips the excess, while a
+    // region larger than the drawing would leave a bright sliver of desktop along the curve.
+    const mask = `radial-gradient(circle at ${cx} ${cy}, transparent ${Math.max(0, ear - 2)}px, #000 ${Math.max(0.5, ear - 1.5)}px)`;
+    return {
+      position: 'absolute' as const,
+      width: ear,
+      height: ear,
+      [side]: -ear,
+      [dockBottom ? 'bottom' : 'top']: 0,
+      background: earColor,
+      WebkitMaskImage: mask,
+      maskImage: mask,
+      pointerEvents: 'none' as const,
+    };
+  };
+
+  return (
+    <div className="relative" style={{ marginLeft: ear, marginRight: ear }}>
+      <div aria-hidden="true" data-testid="glass-notch-ear" style={earStyle('left')} />
+      {surface}
+      <div aria-hidden="true" data-testid="glass-notch-ear" style={earStyle('right')} />
+    </div>
   );
 }

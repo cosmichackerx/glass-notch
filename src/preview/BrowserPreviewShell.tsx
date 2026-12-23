@@ -339,6 +339,7 @@ export function BrowserPreviewShell({
               onChange={onUpdateSettings}
               onReset={onResetSettings}
               onOpenConfigFolder={() => onDispatchCommand({ type: 'settings:openFolder' })}
+              onPreviewCharging={() => onTriggerAlert('charging')}
               onClose={() => setSettingsOpen(false)}
             />
           </div>

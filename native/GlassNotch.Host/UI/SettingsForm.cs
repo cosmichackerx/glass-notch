@@ -23,9 +23,8 @@ public sealed class SettingsForm : Form
         _devUrl = devUrl;
 
         Text = "Glass Notch — Settings";
-        Size = new Size(760, 620);
-        MinimumSize = new Size(640, 520);
-        StartPosition = FormStartPosition.CenterScreen;
+        MinimumSize = new Size(720, 560);
+        RestoreWindowPlacement();
         BackColor = Color.FromArgb(12, 15, 22);
         if (appIcon is not null)
         {
@@ -41,12 +40,69 @@ public sealed class SettingsForm : Form
 
         FormClosing += (_, e) =>
         {
+            SaveWindowPlacement();
             if (e.CloseReason == CloseReason.UserClosing)
             {
                 e.Cancel = true;
                 Hide();
             }
         };
+        ResizeEnd += (_, _) => SaveWindowPlacement();
+    }
+
+    private string PlacementPath => Path.Combine(_configDir, "settings-window.json");
+
+    private sealed record Placement(int X, int Y, int W, int H, bool Maximized);
+
+    /// <summary>
+    /// Opens where the user last left it; the first time, large (up to 1120×860, 85% of the screen) and centred.
+    /// </summary>
+    private void RestoreWindowPlacement()
+    {
+        StartPosition = FormStartPosition.Manual;
+        try
+        {
+            if (File.Exists(PlacementPath) &&
+                System.Text.Json.JsonSerializer.Deserialize<Placement>(File.ReadAllText(PlacementPath)) is { } p)
+            {
+                var rect = new Rectangle(p.X, p.Y, Math.Max(p.W, MinimumSize.Width), Math.Max(p.H, MinimumSize.Height));
+                // Only reuse it if its title bar is still on a connected screen
+                var titleBar = new Rectangle(rect.X + 40, rect.Y + 8, Math.Max(1, rect.Width - 80), 24);
+                if (Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(titleBar)))
+                {
+                    Bounds = rect;
+                    if (p.Maximized) WindowState = FormWindowState.Maximized;
+                    return;
+                }
+            }
+        }
+        catch
+        {
+            // Fall back to the default placement
+        }
+
+        var work = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 800);
+        var dpi = DeviceDpi > 0 ? DeviceDpi / 96.0 : 1.0;
+        var w = Math.Min((int)(1120 * dpi), (int)(work.Width * 0.85));
+        var h = Math.Min((int)(860 * dpi), (int)(work.Height * 0.85));
+        Bounds = new Rectangle(work.Left + (work.Width - w) / 2, work.Top + (work.Height - h) / 2, w, h);
+    }
+
+    private void SaveWindowPlacement()
+    {
+        if (!IsHandleCreated || WindowState == FormWindowState.Minimized) return;
+        try
+        {
+            var b = WindowState == FormWindowState.Normal ? Bounds : RestoreBounds;
+            var json = System.Text.Json.JsonSerializer.Serialize(
+                new Placement(b.X, b.Y, b.Width, b.Height, WindowState == FormWindowState.Maximized));
+            Directory.CreateDirectory(_configDir);
+            File.WriteAllText(PlacementPath, json);
+        }
+        catch
+        {
+            // Not worth interrupting the user over
+        }
     }
 
     public async Task EnsureInitializedAsync()

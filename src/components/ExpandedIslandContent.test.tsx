@@ -31,7 +31,6 @@ describe('ExpandedIslandContent', () => {
         onBrightnessChange={vi.fn()}
         onToggleWifi={onToggleWifi}
         onToggleBluetooth={onToggleBluetooth}
-        onToggleWindowsTheme={vi.fn()}
         onOpenSettings={vi.fn()}
         onOpenWindowsSettingsPage={vi.fn()}
         onCopyClipboardItem={vi.fn()}
@@ -39,7 +38,6 @@ describe('ExpandedIslandContent', () => {
         onClearClipboard={vi.fn()}
         onSnipScreen={onSnipScreen}
         onScratchpadChange={vi.fn()}
-        onToggleFocusGuard={vi.fn()}
       />
     );
 
@@ -61,7 +59,6 @@ describe('ExpandedIslandContent', () => {
     const onCopyClip = vi.fn();
     const onToggleWifi = vi.fn();
     const onToggleBluetooth = vi.fn();
-    const onToggleWindowsTheme = vi.fn();
     const onOpenWindowsSettingsPage = vi.fn();
     const onSnip = vi.fn();
 
@@ -86,7 +83,6 @@ describe('ExpandedIslandContent', () => {
         onBrightnessChange={vi.fn()}
         onToggleWifi={onToggleWifi}
         onToggleBluetooth={onToggleBluetooth}
-        onToggleWindowsTheme={onToggleWindowsTheme}
         onOpenSettings={vi.fn()}
         onOpenWindowsSettingsPage={onOpenWindowsSettingsPage}
         onCopyClipboardItem={onCopyClip}
@@ -94,7 +90,6 @@ describe('ExpandedIslandContent', () => {
         onClearClipboard={vi.fn()}
         onSnipScreen={onSnip}
         onScratchpadChange={vi.fn()}
-        onToggleFocusGuard={vi.fn()}
       />
     );
 
@@ -124,7 +119,6 @@ describe('ExpandedIslandContent', () => {
         onBrightnessChange={vi.fn()}
         onToggleWifi={onToggleWifi}
         onToggleBluetooth={onToggleBluetooth}
-        onToggleWindowsTheme={onToggleWindowsTheme}
         onOpenSettings={vi.fn()}
         onOpenWindowsSettingsPage={onOpenWindowsSettingsPage}
         onCopyClipboardItem={onCopyClip}
@@ -132,7 +126,6 @@ describe('ExpandedIslandContent', () => {
         onClearClipboard={vi.fn()}
         onSnipScreen={onSnip}
         onScratchpadChange={vi.fn()}
-        onToggleFocusGuard={vi.fn()}
       />
     );
 
@@ -145,8 +138,8 @@ describe('ExpandedIslandContent', () => {
     fireEvent.click(screen.getByRole('button', { name: /Bluetooth/i }));
     expect(onToggleBluetooth).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: /OS Mode/i }));
-    expect(onToggleWindowsTheme).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /OS Mode/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Hover|Click Only/i })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Snip/i }));
     expect(onSnip).toHaveBeenCalledTimes(1);

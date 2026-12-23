@@ -4,6 +4,7 @@ dist/
 dist-ui/
 .nuget/
 .tools/
+.dotnet/
 coverage/
 *.log
 

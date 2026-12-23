@@ -22,9 +22,123 @@ export type TimeFormat = '24h' | '12h';
 export type MotionSpeed = 'slow' | 'balanced' | 'snappy';
 export type EqualizerPlacement = 'outside' | 'inside' | 'off';
 export type TextScale = 'normal' | 'large';
+/**
+ * Silhouette of the island.
+ * Floating: capsule, micro, orb. Docked to the screen edge (flat on the anchored side): flush, tab, ledge.
+ */
+export type IslandShape = 'capsule' | 'flush' | 'micro' | 'orb' | 'tab' | 'ledge';
 export type IslandMode = 'idle' | 'hover-peek' | 'expanded' | 'alert' | 'hidden';
-export type ExpandedTab = 'overview' | 'clipboard' | 'tools';
-export type AlertKind = 'volume' | 'brightness' | 'power' | 'bluetooth' | 'wifi' | 'clipboard';
+export type ExpandedTab = 'overview' | 'clipboard' | 'tools' | 'launch';
+export type AlertKind =
+  | 'volume'
+  | 'brightness'
+  | 'power'
+  | 'bluetooth'
+  | 'wifi'
+  | 'clipboard'
+  | 'charging'
+  | 'charged'
+  | 'usb'
+  | 'privacy';
+
+/** Light running along the island's inner edge. */
+export type RimLight = 'none' | 'accent' | 'prism' | 'lagoon' | 'ember' | 'glacier';
+/** How the island opens: a smooth glide, a gentle spring, or a playful bounce. */
+export type ExpandFeel = 'glide' | 'spring' | 'bouncy';
+
+export interface GlassTuning {
+  rim: RimLight;
+  /** The rim light slowly circulates around the island. */
+  rimMotion: boolean;
+  rimWidth: number; // 1..3 px
+  /** How solid the glass is (60..100 %). */
+  glassOpacity: number;
+  /** Extra size of the resting island (logical px). */
+  idleWidthAdjust: number; // -24..48
+  idleHeightAdjust: number; // -4..8
+  expandedRadius: number; // 16..40
+  expandFeel: ExpandFeel;
+  /** A small sideways nudge when an alert arrives. */
+  nudgeOnAlert: boolean;
+  /** The rim light switches between presets by itself. */
+  rimCycle: DynamicColorSettings;
+}
+
+export type IdleWidgetId = 'clock' | 'date' | 'battery' | 'network' | 'system';
+
+export interface IdleWidgetSettings {
+  enabled: boolean;
+  items: IdleWidgetId[];
+  rotateSec: number; // 3..30
+  pinned: IdleWidgetId | 'none';
+}
+
+export type HourlyChime = 'off' | 'glow' | 'sweep';
+
+export interface LiveInfoSettings {
+  /** The network widget only joins the rotation above this speed. */
+  netSpeedThresholdKBps: number;
+  usbAlerts: boolean;
+  /** Microphone / camera in-use marks on the island. */
+  privacyIndicators: boolean;
+  privacyAlerts: boolean;
+  hourlyChime: HourlyChime;
+}
+
+export type QuickLaunchId =
+  | 'explorer'
+  | 'calculator'
+  | 'notepad'
+  | 'terminal'
+  | 'settings'
+  | 'taskmgr'
+  | 'paint'
+  | 'camera'
+  | 'spotify';
+
+/** Accent colour that changes by itself: on a timer, with each song, or on the beat. */
+export interface DynamicColorSettings {
+  enabled: boolean;
+  mode: 'timed' | 'song' | 'beat';
+  intervalSec: number; // 10..3600, for 'timed'
+}
+
+export interface MediaExtras {
+  /** Horizontal swipe / Shift+wheel on the island skips tracks. */
+  swipeToSkip: boolean;
+  /** Previous / next buttons in the hover peek. */
+  peekControls: boolean;
+  /** Tint the glass with the album art's colour. */
+  artGlow: boolean;
+}
+
+/** Animated fill styles for the charging card. */
+export type ChargingScene = 'liquid' | 'cells' | 'ion' | 'trace' | 'spectrum' | 'comet';
+
+/** Audio-reactive effects drawn around the island. */
+export type VisualizerTemplate = 'off' | 'halo' | 'ripple' | 'skirt' | 'sparks' | 'waves';
+export type VisualizerIntensity = 'subtle' | 'normal' | 'bold';
+
+export interface VisualizerSettings {
+  template: VisualizerTemplate;
+  intensity: VisualizerIntensity;
+  /** React only while media is playing (otherwise to any system sound). */
+  onlyWithMedia: boolean;
+  /** The effect switches between templates by itself. */
+  cycle: DynamicColorSettings;
+}
+
+export interface ChargingSettings {
+  scene: ChargingScene;
+  /** Show the charging card when the charger is plugged in. */
+  card: boolean;
+  timeToFull: boolean;
+  fullAlert: boolean;
+  /** Charge rate (W) and battery health on the card. */
+  details: boolean;
+  /** Use the next scene each time the charger is connected. */
+  rotateScene: boolean;
+}
 
 export interface WidgetToggles {
   media: boolean;
@@ -47,6 +161,7 @@ export interface NotchSettings {
   blurIntensity: number; // 0..100
   accentColor: string; // hex #RRGGBB
   size: NotchSizePreset;
+  islandShape: IslandShape;
   topOffsetPx: number; // 4..24
   monitorIndex: number; // 0-based
   autoHideFullscreen: boolean;
@@ -63,6 +178,14 @@ export interface NotchSettings {
   scratchpad: string;
   widgets: WidgetToggles;
   alerts: AlertToggles;
+  charging: ChargingSettings;
+  visualizer: VisualizerSettings;
+  glass: GlassTuning;
+  idleWidgets: IdleWidgetSettings;
+  liveInfo: LiveInfoSettings;
+  quickLaunch: QuickLaunchId[];
+  mediaExtras: MediaExtras;
+  dynamicColor: DynamicColorSettings;
 }
 
 export interface MediaState {
@@ -78,6 +201,8 @@ export interface MediaState {
   canSeek: boolean;
   canNext: boolean;
   canPrev: boolean;
+  /** The browser playing this shows its own Skip ad button right now. */
+  adSkippable?: boolean;
 }
 
 export interface MonitorDescriptor {
@@ -94,6 +219,12 @@ export interface SystemTelemetry {
   batteryPercent: number;
   isCharging: boolean;
   isBatterySaver: boolean;
+  /** Smoothed charge rate in watts; 0 when unknown or not charging. */
+  chargeRateW?: number;
+  /** Estimated minutes until full; -1 when unknown. */
+  minutesToFull?: number;
+  /** Full-charge capacity as % of design capacity; -1 when unknown. */
+  batteryHealthPercent?: number;
   wifiAvailable: boolean;
   wifiRadioOn: boolean;
   wifiConnected: boolean;
@@ -110,6 +241,16 @@ export interface SystemTelemetry {
   windowsTheme: EffectiveTheme;
   isWindows11: boolean;
   transparencyEnabled: boolean;
+  /** Network throughput across adapters (bytes/s). */
+  netDownBps?: number;
+  netUpBps?: number;
+  cpuPercent?: number;
+  memoryPercent?: number;
+  /** An app is using the microphone / camera right now. */
+  micInUse?: boolean;
+  micApp?: string;
+  cameraInUse?: boolean;
+  cameraApp?: string;
 }
 
 export interface ClipboardItem {
@@ -127,6 +268,8 @@ export interface LiveAlert {
   valuePercent?: number;
   isPositive?: boolean;
   isMuted?: boolean;
+  /** How long the alert stays up; defaults to 3s. */
+  durationMs?: number;
   createdAt: number;
 }
 
@@ -136,7 +279,19 @@ export interface NotchGeometryPayload {
   pillWidth: number;
   pillHeight: number;
   radius: number;
+  /** Fixed native window size that fits every state; only the window region changes with the mode. */
+  canvasWidth: number;
+  canvasHeight: number;
+  /** Flat (square) on the anchored screen edge with rounded corners only on the free side. */
+  docked: boolean;
+  /** Concave fillet ("ear") radius where a docked shape meets the screen edge; 0 = none. */
+  earRadius: number;
   externalWings: boolean;
+  /** Exact size of each external equalizer wing (logical px), so the native region can match it. */
+  wingWidth: number;
+  wingHeight: number;
+  /** The visualizer may show now: collapsed island, and the media rule is satisfied. */
+  visualizerActive: boolean;
   visible: boolean;
   interactive: boolean;
 }
@@ -153,6 +308,15 @@ export interface AppSnapshot {
 
 export type HostCommand =
   | { type: 'ready' }
+  | { type: 'charging:preview' }
+  | { type: 'app:launch'; app: QuickLaunchId }
+  | { type: 'media:skipAd' }
+  /** Move the island by logical pixels (joystick); done = the stick was let go, so save the spot. */
+  | { type: 'island:nudge'; dx: number; dy: number; done: boolean }
+  /** Glide the island to a spot: fractions 0..1 across and down the screen. */
+  | { type: 'island:moveTo'; fx: number; fy: number }
+  /** The accent the island shows right now (dynamic colours), so the visualizer matches; null = use the saved accent. */
+  | { type: 'visualizer:accent'; color: string | null }
   | { type: 'media:playPause' }
   | { type: 'media:next' }
   | { type: 'media:prev' }
@@ -176,6 +340,8 @@ export type HostCommand =
   | { type: 'tools:snip' }
   | { type: 'scratchpad:save'; text: string }
   | { type: 'window:geometry'; geometry: NotchGeometryPayload }
+  | { type: 'window:dragStart' }
+  | { type: 'window:resetPosition' }
   | { type: 'app:togglePause' }
   | { type: 'app:quit' };
 
@@ -186,4 +352,5 @@ export type HostEvent =
   | { type: 'settings:update'; payload: NotchSettings }
   | { type: 'clipboard:update'; payload: ClipboardItem[] }
   | { type: 'alert:push'; payload: LiveAlert }
-  | { type: 'ui:command'; payload: { action: 'toggleExpand' | 'collapse' | 'paused'; value?: boolean } };
+  | { type: 'audio:beat'; payload: null }
+  | { type: 'ui:command'; payload: { action: 'toggleExpand' | 'collapse' | 'paused' | 'dragEnd' | 'dock'; value?: boolean } };

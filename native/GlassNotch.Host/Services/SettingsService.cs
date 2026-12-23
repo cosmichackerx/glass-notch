@@ -97,6 +97,9 @@ public sealed partial class SettingsService
 
         var theme = input.Theme is not null && ValidThemes.Contains(input.Theme) ? input.Theme : "dark";
         var size = input.Size is "compact" or "standard" or "large" ? input.Size : "standard";
+        var islandShape = input.IslandShape is "capsule" or "flush" or "micro" or "orb" or "tab" or "ledge"
+            ? input.IslandShape
+            : "capsule";
         var expandMode = input.ExpandMode is "hover-and-click" or "click-only" ? input.ExpandMode : "hover-and-click";
         var timeFormat = input.TimeFormat is "24h" or "12h" ? input.TimeFormat : "24h";
         var motionSpeed = input.MotionSpeed is "slow" or "balanced" or "snappy" ? input.MotionSpeed : "slow";
@@ -116,6 +119,7 @@ public sealed partial class SettingsService
             BlurIntensity = Math.Clamp(input.BlurIntensity, 0, 100),
             AccentColor = accent,
             Size = size,
+            IslandShape = islandShape,
             TopOffsetPx = Math.Clamp(input.TopOffsetPx, 4, 24),
             MonitorIndex = Math.Max(0, input.MonitorIndex),
             AutoHideFullscreen = input.AutoHideFullscreen,
@@ -132,6 +136,83 @@ public sealed partial class SettingsService
             Scratchpad = scratchpad,
             Widgets = input.Widgets ?? new WidgetToggles(),
             Alerts = input.Alerts ?? new AlertToggles(),
+            Charging = NormalizeCharging(input.Charging),
+            Visualizer = NormalizeVisualizer(input.Visualizer),
+            Glass = NormalizeGlass(input.Glass),
+            IdleWidgets = NormalizeIdleWidgets(input.IdleWidgets),
+            LiveInfo = NormalizeLiveInfo(input.LiveInfo),
+            QuickLaunch = (input.QuickLaunch ?? new NotchSettings().QuickLaunch)
+                .Where(QuickLaunchService.IsKnown).Distinct().Take(8).ToArray(),
+            MediaExtras = input.MediaExtras ?? new MediaExtras(),
+            DynamicColor = input.DynamicColor is { } dc
+                ? dc with { Mode = dc.Mode is "timed" or "song" or "beat" ? dc.Mode : "timed", IntervalSec = Math.Clamp(dc.IntervalSec, 10, 3600) }
+                : new DynamicColorSettings(),
+        };
+    }
+
+    private static GlassTuning NormalizeGlass(GlassTuning? input)
+    {
+        if (input is null) return new GlassTuning();
+        return input with
+        {
+            Rim = input.Rim is "none" or "accent" or "prism" or "lagoon" or "ember" or "glacier" ? input.Rim : "accent",
+            RimWidth = Math.Clamp(input.RimWidth, 1, 3),
+            GlassOpacity = Math.Clamp(input.GlassOpacity, 60, 100),
+            IdleWidthAdjust = Math.Clamp(input.IdleWidthAdjust, -24, 48),
+            IdleHeightAdjust = Math.Clamp(input.IdleHeightAdjust, -4, 8),
+            ExpandedRadius = Math.Clamp(input.ExpandedRadius, 16, 40),
+            ExpandFeel = input.ExpandFeel is "glide" or "spring" or "bouncy" ? input.ExpandFeel : "spring",
+        };
+    }
+
+    private static readonly HashSet<string> ValidIdleWidgets = new(StringComparer.Ordinal)
+    {
+        "clock", "date", "battery", "network", "system",
+    };
+
+    private static IdleWidgetSettings NormalizeIdleWidgets(IdleWidgetSettings? input)
+    {
+        if (input is null) return new IdleWidgetSettings();
+        var items = (input.Items ?? []).Where(ValidIdleWidgets.Contains).Distinct().ToArray();
+        return input with
+        {
+            Items = items.Length > 0 ? items : ["clock"],
+            RotateSec = Math.Clamp(input.RotateSec, 3, 30),
+            Pinned = input.Pinned == "none" || (input.Pinned is not null && items.Contains(input.Pinned)) ? input.Pinned! : "none",
+        };
+    }
+
+    private static LiveInfoSettings NormalizeLiveInfo(LiveInfoSettings? input)
+    {
+        if (input is null) return new LiveInfoSettings();
+        return input with
+        {
+            NetSpeedThresholdKBps = Math.Clamp(input.NetSpeedThresholdKBps, 0, 10240),
+            HourlyChime = input.HourlyChime is "off" or "glow" or "sweep" ? input.HourlyChime : "glow",
+        };
+    }
+
+    private static VisualizerSettings NormalizeVisualizer(VisualizerSettings? input)
+    {
+        if (input is null) return new VisualizerSettings();
+        return input with
+        {
+            Template = input.Template is "off" or "halo" or "ripple" or "skirt" or "sparks" or "waves" ? input.Template : "halo",
+            Intensity = input.Intensity is "subtle" or "normal" or "bold" ? input.Intensity : "normal",
+        };
+    }
+
+    private static readonly HashSet<string> ValidChargingScenes = new(StringComparer.Ordinal)
+    {
+        "liquid", "cells", "ion", "trace", "spectrum", "comet",
+    };
+
+    private static ChargingSettings NormalizeCharging(ChargingSettings? input)
+    {
+        if (input is null) return new ChargingSettings();
+        return input with
+        {
+            Scene = input.Scene is not null && ValidChargingScenes.Contains(input.Scene) ? input.Scene : "liquid",
         };
     }
 

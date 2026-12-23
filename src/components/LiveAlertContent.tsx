@@ -1,7 +1,11 @@
 import {
   BatteryCharging,
+  BatteryFull,
   Bluetooth,
   ClipboardCheck,
+  Mic,
+  Usb,
+  Video,
   Sun,
   Volume2,
   VolumeX,
@@ -12,6 +16,10 @@ import {
 import { motion } from 'framer-motion';
 import type { EffectiveTheme, LiveAlert, MotionSpeed } from '../types/ipc';
 import { getMotionSpring } from '../utils/formatters';
+
+/** Our own in-use colours: violet for the microphone, teal for the camera. */
+export const PRIVACY_MIC_COLOR = '#C084FC';
+export const PRIVACY_CAMERA_COLOR = '#2DD4BF';
 
 interface LiveAlertContentProps {
   alert: LiveAlert;
@@ -56,6 +64,18 @@ export function LiveAlertContent({
         );
       case 'clipboard':
         return <ClipboardCheck className="h-4 w-4 text-sky-400" />;
+      case 'charging':
+        return <BatteryCharging className="h-4 w-4" style={{ color: accentColor }} />;
+      case 'charged':
+        return <BatteryFull className="h-4 w-4 text-emerald-400" />;
+      case 'usb':
+        return <Usb className="h-4 w-4" style={{ color: alert.isPositive ? accentColor : '#94A3B8' }} />;
+      case 'privacy':
+        return alert.title.startsWith('Camera') ? (
+          <Video className="h-4 w-4" style={{ color: PRIVACY_CAMERA_COLOR }} />
+        ) : (
+          <Mic className="h-4 w-4" style={{ color: PRIVACY_MIC_COLOR }} />
+        );
     }
   };
 
@@ -64,7 +84,9 @@ export function LiveAlertContent({
   const barColor =
     alert.kind === 'brightness'
       ? '#FBBF24'
-      : alert.kind === 'power'
+      : alert.kind === 'charged'
+        ? '#34D399'
+        : alert.kind === 'power'
         ? alert.isPositive
           ? '#34D399'
           : '#F59E0B'
@@ -83,7 +105,13 @@ export function LiveAlertContent({
           : 'Battery'
         : alert.kind === 'clipboard'
           ? 'Copied'
-          : null;
+          : alert.kind === 'usb'
+            ? alert.isPositive
+              ? 'Ready'
+              : 'Ejected'
+            : alert.kind === 'privacy'
+              ? 'Live'
+              : null;
 
   return (
     <div className="flex h-full w-full items-center justify-between gap-2.5 px-3.5">

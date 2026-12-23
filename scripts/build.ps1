@@ -9,23 +9,25 @@ Set-Location $root
 $nugetDir = Join-Path $root ".nuget\packages"
 $env:NUGET_PACKAGES = $nugetDir
 
+# Prefer the project's own .NET 10 SDK (.dotnet), then one on PATH
+$localDotnet = Join-Path $root ".dotnet\dotnet.exe"
 $dotnetCmd = Get-Command dotnet -ErrorAction SilentlyContinue
-$dotnet = if ($dotnetCmd) {
+$dotnet = if (Test-Path $localDotnet) {
+  $localDotnet
+} elseif ($dotnetCmd) {
   $dotnetCmd.Source
-} elseif (Test-Path "C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Data\DotNetSdk\dotnet.exe") {
-  "C:\Program Files\Unity\Hub\Editor\6000.6.8f1\Editor\Data\DotNetSdk\dotnet.exe"
 } else {
-  throw ".NET 8 SDK (dotnet) was not found."
+  throw ".NET 10 SDK (dotnet) was not found."
 }
 
 $hasOfflineCache = (Test-Path (Join-Path $nugetDir "microsoft.web.webview2\1.0.4370.26")) `
-  -and (Test-Path (Join-Path $nugetDir "microsoft.windowsdesktop.app.runtime.win-x64\8.0.21"))
+  -and (Test-Path (Join-Path $nugetDir "microsoft.windowsdesktop.app.runtime.win-x64\10.0.16"))
 
 Write-Host "==> 1/4 Building React frontend (dist-ui)..."
 npm run build
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-Write-Host "==> 2/4 Building .NET 8 host (Release)..."
+Write-Host "==> 2/4 Building .NET 10 host (Release)..."
 if ($hasOfflineCache) {
   & $dotnet restore "native\GlassNotch.Host\GlassNotch.Host.csproj" --source $nugetDir --nologo
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

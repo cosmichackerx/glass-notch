@@ -60,8 +60,7 @@ describe('NotchOrchestrator UI states', () => {
     fireEvent.click(screen.getByRole('button', { name: /Bluetooth/i }));
     expect(onDispatch).toHaveBeenCalledWith({ type: 'system:toggleBluetooth' });
 
-    fireEvent.click(screen.getByRole('button', { name: /OS Mode/i }));
-    expect(onDispatch).toHaveBeenCalledWith({ type: 'system:toggleWindowsTheme' });
+    expect(screen.queryByRole('button', { name: /OS Mode/i })).not.toBeInTheDocument();
   });
 
   it('renders live activity alert pill cleanly', () => {

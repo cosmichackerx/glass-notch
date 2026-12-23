@@ -63,11 +63,11 @@ Settings are persisted atomically as JSON at `%APPDATA%\GlassNotch\settings.json
 ## Architecture & Build from Source
 
 - **Frontend (`src/`):** React 19, TypeScript (`strict: true`), Vite, Tailwind CSS, Framer Motion, Vitest + React Testing Library.
-- **Native Host (`native/GlassNotch.Host/`):** .NET 8 (`net8.0-windows10.0.19041.0`) WinForms + Win32/DWM/WinRT + `Microsoft.Web.WebView2`, serving built UI assets over `https://app.glassnotch.local/` with embedded single-file resource fallback.
+- **Native Host (`native/GlassNotch.Host/`):** .NET 10 (`net10.0-windows10.0.19041.0`) WinForms + Win32/DWM/WinRT + `Microsoft.Web.WebView2`, serving built UI assets over `https://app.glassnotch.local/` with embedded single-file resource fallback.
 
 ### Prerequisites
 - Node.js `20+`
-- `.NET 8 SDK` (`net8.0-windows10.0.19041.0`)
+- `.NET 10 SDK` (`net10.0-windows10.0.19041.0`)
 - Optional for installer packaging: NSIS 3.x (`makensis.exe` on `PATH` or at `.tools\nsis\makensis.exe`)
 
 ### Commands
@@ -84,7 +84,7 @@ npm run typecheck
 npm run lint
 npm run test:run
 
-# 4. Build & test native .NET 8 backend
+# 4. Build & test native .NET 10 backend
 $env:NUGET_PACKAGES = "$PWD\.nuget\packages"
 dotnet test native\GlassNotch.Tests\GlassNotch.Tests.csproj -c Release
 

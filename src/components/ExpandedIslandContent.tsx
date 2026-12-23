@@ -1,3 +1,4 @@
+import { SkipAdButton } from './SkipAdButton';
 import {
   Battery,
   BatteryCharging,
@@ -7,8 +8,6 @@ import {
   Clipboard,
   Copy,
   Disc3,
-  Moon,
-  MousePointerClick,
   Pause,
   Play,
   Plug,
@@ -30,10 +29,12 @@ import type {
   ExpandedTab,
   MediaState,
   NotchSettings,
+  QuickLaunchId,
   SystemTelemetry,
 } from '../types/ipc';
 import { formatClock, formatDateBadge, formatDuration } from '../utils/formatters';
 import { AudioEqualizer } from './AudioEqualizer';
+import { QuickLaunchGrid } from './QuickLaunchGrid';
 
 interface ExpandedIslandContentProps {
   theme: EffectiveTheme;
@@ -47,6 +48,7 @@ interface ExpandedIslandContentProps {
   onSelectTab: (tab: ExpandedTab) => void;
   onPlayPause: () => void;
   onNext: () => void;
+  onSkipAd?: () => void;
   onPrev: () => void;
   onSeek: (positionSec: number) => void;
   onCopyTrack: () => void;
@@ -55,7 +57,6 @@ interface ExpandedIslandContentProps {
   onBrightnessChange: (percent: number) => void;
   onToggleWifi: () => void;
   onToggleBluetooth: () => void;
-  onToggleWindowsTheme: () => void;
   onOpenSettings: () => void;
   onOpenWindowsSettingsPage: (page: 'wifi' | 'bluetooth' | 'display' | 'main') => void;
   onCopyClipboardItem: (item: ClipboardItem) => void;
@@ -63,7 +64,7 @@ interface ExpandedIslandContentProps {
   onClearClipboard: () => void;
   onSnipScreen: () => void;
   onScratchpadChange: (text: string) => void;
-  onToggleFocusGuard: () => void;
+  onLaunchApp?: (app: QuickLaunchId) => void;
 }
 
 export function ExpandedIslandContent({
@@ -78,6 +79,7 @@ export function ExpandedIslandContent({
   onSelectTab,
   onPlayPause,
   onNext,
+  onSkipAd,
   onPrev,
   onSeek,
   onCopyTrack,
@@ -86,7 +88,6 @@ export function ExpandedIslandContent({
   onBrightnessChange,
   onToggleWifi,
   onToggleBluetooth,
-  onToggleWindowsTheme,
   onOpenSettings,
   onOpenWindowsSettingsPage,
   onCopyClipboardItem,
@@ -94,7 +95,7 @@ export function ExpandedIslandContent({
   onClearClipboard,
   onSnipScreen,
   onScratchpadChange,
-  onToggleFocusGuard,
+  onLaunchApp,
 }: ExpandedIslandContentProps) {
   const isDark = theme === 'dark';
   const largeText = settings.textScale === 'large';
@@ -118,6 +119,7 @@ export function ExpandedIslandContent({
       enabled: settings.widgets.clipboard,
     },
     { id: 'tools', label: 'Controls', enabled: settings.widgets.tools },
+    { id: 'launch', label: 'Apps', enabled: settings.quickLaunch.length > 0 && Boolean(onLaunchApp) },
   ];
   const tabs = allTabs.filter((t) => t.enabled);
 
@@ -267,6 +269,11 @@ export function ExpandedIslandContent({
                   <div className={`truncate font-medium ${mutedText} ${largeText ? 'text-[13px]' : 'text-[12px]'}`}>
                     {media.artist || media.album || 'Unknown Artist'}
                   </div>
+                  {media.adSkippable && onSkipAd && (
+                    <div className="mt-1.5">
+                      <SkipAdButton accentColor={settings.accentColor} reducedMotion={settings.reducedMotion} onSkip={onSkipAd} />
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -511,10 +518,14 @@ export function ExpandedIslandContent({
         </div>
       )}
 
+      {activeTab === 'launch' && onLaunchApp && (
+        <QuickLaunchGrid apps={settings.quickLaunch} isDark={isDark} onLaunch={onLaunchApp} />
+      )}
+
       {activeTab === 'tools' && (
         <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2 overflow-hidden">
-          {/* 2x3 Windows Quick Settings Toggle Grid */}
-          <div className="grid grid-cols-3 gap-1.5">
+          {/* 2x2 Windows Quick Settings Toggle Grid */}
+          <div className="grid grid-cols-2 gap-1.5">
             <button
               type="button"
               onClick={onToggleWifi}
@@ -555,34 +566,6 @@ export function ExpandedIslandContent({
                 <span>Sound</span>
               </span>
               <span className="text-[9px] uppercase opacity-75">{telemetry.isMuted ? 'Mute' : 'On'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleWindowsTheme}
-              aria-pressed={telemetry.windowsTheme === 'dark'}
-              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
-              style={toggleButtonStyle(telemetry.windowsTheme === 'dark')}
-            >
-              <span className="flex items-center gap-1.5 truncate">
-                {telemetry.windowsTheme === 'dark' ? <Moon className="h-3.5 w-3.5 shrink-0" /> : <Sun className="h-3.5 w-3.5 shrink-0" />}
-                <span>OS Mode</span>
-              </span>
-              <span className="text-[9px] uppercase opacity-75">{telemetry.windowsTheme === 'dark' ? 'Dark' : 'Light'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleFocusGuard}
-              aria-pressed={settings.expandMode === 'click-only'}
-              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
-              style={toggleButtonStyle(settings.expandMode === 'click-only')}
-              title="Toggle Hover & Click vs Click-Only expansion"
-            >
-              <span className="flex items-center gap-1.5 truncate">
-                <MousePointerClick className="h-3.5 w-3.5 shrink-0" />
-                <span>{settings.expandMode === 'click-only' ? 'Click Only' : 'Hover'}</span>
-              </span>
             </button>
 
             <button

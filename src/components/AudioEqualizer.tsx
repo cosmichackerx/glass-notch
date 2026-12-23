@@ -81,6 +81,9 @@ interface ExternalEqualizerWingProps {
   reducedMotion: boolean;
   motionSpeed: MotionSpeed;
   isDarkSurface: boolean;
+  /** Exact size in logical px; the native window region is cut to match it. */
+  width?: number;
+  height?: number;
 }
 
 const LEFT_WING_KEYFRAMES = [
@@ -100,6 +103,8 @@ export function ExternalEqualizerWing({
   reducedMotion,
   motionSpeed,
   isDarkSurface,
+  width = 36,
+  height = 26,
 }: ExternalEqualizerWingProps) {
   const bars = side === 'left' ? LEFT_WING_KEYFRAMES : [...LEFT_WING_KEYFRAMES].reverse();
   const staticHeights = side === 'left' ? WING_STATIC_LEFT : [...WING_STATIC_LEFT].reverse();
@@ -109,15 +114,17 @@ export function ExternalEqualizerWing({
     <div
       data-testid={`external-eq-${side}`}
       aria-hidden="true"
-      className={`pointer-events-none flex h-[26px] w-[36px] items-center justify-center gap-[3px] rounded-full px-1.5 backdrop-blur-md transition-opacity duration-300 ${
-        isDarkSurface
-          ? 'bg-slate-950/75 ring-1 ring-white/20'
-          : 'bg-white/85 ring-1 ring-slate-900/15'
-      }`}
+      // Near-opaque body: the native window cut-out sits 1px inside this, so no desktop shows through
+      className="pointer-events-none flex items-center justify-center gap-[3px] rounded-full px-1.5 transition-opacity duration-300"
       style={{
-        boxShadow: isPlaying
-          ? `0 6px 16px rgba(0,0,0,0.40), 0 0 14px ${accentColor}48`
-          : '0 4px 12px rgba(0,0,0,0.26)',
+        width,
+        height,
+        background: isDarkSurface
+          ? 'linear-gradient(180deg, rgba(22,28,40,0.97), rgba(9,12,19,0.97))'
+          : 'linear-gradient(180deg, rgba(255,255,255,0.97), rgba(236,241,248,0.97))',
+        boxShadow: isDarkSurface
+          ? `inset 0 0 0 1px rgba(255,255,255,0.14)${isPlaying ? `, inset 0 0 10px ${accentColor}30` : ''}`
+          : 'inset 0 0 0 1px rgba(15,23,42,0.12)',
       }}
     >
       {bars.map((keyframes, idx) => {

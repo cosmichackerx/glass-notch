@@ -36,6 +36,23 @@ public sealed class NotchApplicationContext : ApplicationContext
     private string _lastTelemetryJson = string.Empty;
     private bool _isPaused;
     private bool _lastChargingState;
+    private int _lastBatteryPercent = -1;
+    private bool _fullAlertShown;
+    private readonly BatteryReportService _batteryReport = new();
+    private readonly AudioLevelService _audioLevels = new();
+    private readonly SystemStatsService _stats = new();
+    // Beat-synced colour: forwards detected beats to the island, at most ~3 per second
+    private readonly System.Windows.Forms.Timer _beatTimer = new() { Interval = 60 };
+    private long _lastBeatSeen;
+    private long _lastBeatSentMs;
+    private string? _lastTrackKey;
+    private readonly AdSkipService _adSkip = new();
+
+    private MediaState WithAdState(MediaState media) => media with { AdSkippable = media.HasMedia && _adSkip.Available };
+    private bool _lastMicInUse;
+    private bool _lastCameraInUse;
+    private readonly HashSet<char> _removableDrives = [];
+    private readonly VisualizerWindow _visualizer;
     private int _lastVolumePercent = -1;
     private bool _lastMutedState;
     private int _lastBrightnessPercent = -1;
@@ -60,6 +77,7 @@ public sealed class NotchApplicationContext : ApplicationContext
 
         _notchForm = new NotchForm(_settingsService.ConfigDirectory, devUrl);
         _settingsForm = new SettingsForm(_settingsService.ConfigDirectory, devUrl, _appIcon);
+        _visualizer = new VisualizerWindow(_notchForm, _audioLevels);
         _messageWindow = new EventMessageWindow();
 
         _pauseMenuItem = new ToolStripMenuItem("Pause / Hide Notch") { CheckOnClick = true };
@@ -68,6 +86,7 @@ public sealed class NotchApplicationContext : ApplicationContext
         var menu = new ContextMenuStrip();
         menu.Items.Add($"Toggle Notch ({_settings.Hotkey})", null, (_, _) => BroadcastUiCommand("toggleExpand"));
         menu.Items.Add(_pauseMenuItem);
+        menu.Items.Add("Reset Notch Position", null, (_, _) => _notchForm.ResetPosition());
         menu.Items.Add("Settings...", null, async (_, _) => await OpenSettingsAsync());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Quit Glass Notch", null, (_, _) => ExitApplication());
@@ -88,19 +107,48 @@ public sealed class NotchApplicationContext : ApplicationContext
         };
 
         _notchForm.FrontendMessageReceived += HandleFrontendMessage;
-        _notchForm.NavigationReady += () => Broadcast("state:snapshot", BuildSnapshot());
+        _notchForm.NavigationReady += () =>
+        {
+            Broadcast("state:snapshot", BuildSnapshot());
+            BroadcastUiCommand("dock", _notchForm.GrowsUp);
+        };
+        _notchForm.DragEnded += () => BroadcastUiCommand("dragEnd");
+        _notchForm.NotchDockChanged += growUp => BroadcastUiCommand("dock", growUp);
         _settingsForm.FrontendMessageReceived += HandleFrontendMessage;
         _settingsForm.NavigationReady += () => Broadcast("state:snapshot", BuildSnapshot());
 
-        _mediaService.MediaChanged += media => Broadcast("media:update", media);
+        _adSkip.AvailabilityChanged += _ => Broadcast("media:update", WithAdState(_mediaService.GetSnapshot()));
+        _mediaService.MediaChanged += media =>
+        {
+            _adSkip.SetWatching(media.HasMedia && AdSkipService.IsBrowserSource(media.SourceApp));
+            Broadcast("media:update", WithAdState(media));
+            var key = media.HasMedia ? media.Title + "|" + media.Artist : string.Empty;
+            if (key.Length > 0 && key != _lastTrackKey && !_notchForm.IsDisposed)
+            {
+                var first = _lastTrackKey is null;
+                _lastTrackKey = key;
+                if (!first) _notchForm.BeginInvoke(_visualizer.OnTrackChanged);
+            }
+        };
         _audioService.VolumeChanged += OnSystemVolumeChanged;
         _bluetoothService.DeviceConnectionChanged += OnBluetoothConnectionChanged;
         _messageWindow.HotkeyPressed += () => BroadcastUiCommand("toggleExpand");
         _messageWindow.PowerStatusChanged += OnSystemPowerChanged;
         _messageWindow.ClipboardUpdated += OnSystemClipboardUpdated;
+        _messageWindow.VolumeArrivedOrRemoved += OnDriveChanged;
 
         _pollTimer = new System.Windows.Forms.Timer { Interval = 1000 };
         _pollTimer.Tick += (_, _) => RefreshTelemetryAndFullscreen();
+        _beatTimer.Tick += (_, _) =>
+        {
+            var count = _audioLevels.BeatCount;
+            if (count == _lastBeatSeen) return;
+            _lastBeatSeen = count;
+            var now = Environment.TickCount64;
+            if (now - _lastBeatSentMs < 330) return;
+            _lastBeatSentMs = now;
+            _notchForm.SendEventJson("{\"type\":\"audio:beat\",\"payload\":null}");
+        };
 
         _ = InitializeAsync(openSettingsOnLaunch);
     }
@@ -112,7 +160,8 @@ public sealed class NotchApplicationContext : ApplicationContext
         await _notchForm.InitializeAsync();
         _fullscreenService.RegisterOwnWindow(_notchForm.Handle);
         _fullscreenService.RegisterOwnWindow(_settingsForm.Handle);
-        _notchForm.UpdateVisualSettings(_settings, _telemetry.WindowsTheme, _telemetry.TransparencyEnabled);
+        _notchForm.UpdateVisualSettings(_settings);
+        ApplyVisualizerSettings();
 
         _ = _messageWindow.RegisterListeners();
         CaptureInitialClipboard();
@@ -180,11 +229,11 @@ public sealed class NotchApplicationContext : ApplicationContext
             if (!doc.RootElement.TryGetProperty("type", out var typeProp)) return;
             var type = typeProp.GetString();
             if (string.IsNullOrWhiteSpace(type)) return;
-
             switch (type)
             {
                 case "ready":
                     Broadcast("state:snapshot", BuildSnapshot());
+                    BroadcastUiCommand("dock", _notchForm.GrowsUp);
                     break;
                 case "media:playPause":
                     _ = _mediaService.TogglePlayPauseAsync();
@@ -288,6 +337,19 @@ public sealed class NotchApplicationContext : ApplicationContext
                 case "tools:snip":
                     LaunchScreenSnip();
                     break;
+                case "app:launch":
+                    if (doc.RootElement.TryGetProperty("app", out var appProp) && appProp.GetString() is { } appId)
+                    {
+                        _notchForm.BeginInvoke(() =>
+                        {
+                            if (QuickLaunchService.Launch(appId)) BroadcastUiCommand("collapse");
+                        });
+                    }
+                    break;
+                case "charging:preview":
+                    // Settings' "Preview" button: show the card with live numbers (or a sample when unplugged)
+                    _notchForm.BeginInvoke(() => PushChargingCard(preview: true));
+                    break;
                 case "window:geometry":
                     if (doc.RootElement.TryGetProperty("geometry", out var geoProp))
                     {
@@ -297,6 +359,38 @@ public sealed class NotchApplicationContext : ApplicationContext
                             _notchForm.BeginInvoke(() => _notchForm.UpdateGeometry(geo));
                         }
                     }
+                    break;
+                case "window:dragStart":
+                    _notchForm.BeginInvoke(() => _notchForm.BeginDrag());
+                    break;
+                case "visualizer:accent":
+                    var liveHex = doc.RootElement.TryGetProperty("color", out var colorProp) && colorProp.ValueKind == JsonValueKind.String
+                        ? colorProp.GetString()
+                        : null;
+                    _notchForm.BeginInvoke(() => _visualizer.SetLiveAccent(liveHex));
+                    break;
+                case "media:skipAd":
+                    _adSkip.Skip();
+                    break;
+                case "island:nudge":
+                    {
+                        var root = doc.RootElement;
+                        var dx = root.TryGetProperty("dx", out var dxProp) ? dxProp.GetInt32() : 0;
+                        var dy = root.TryGetProperty("dy", out var dyProp) ? dyProp.GetInt32() : 0;
+                        var done = root.TryGetProperty("done", out var doneProp) && doneProp.ValueKind == JsonValueKind.True;
+                        _notchForm.BeginInvoke(() => _notchForm.NudgeBy(Math.Clamp(dx, -400, 400), Math.Clamp(dy, -400, 400), done));
+                    }
+                    break;
+                case "island:moveTo":
+                    {
+                        var root = doc.RootElement;
+                        var fx = root.TryGetProperty("fx", out var fxProp) ? fxProp.GetDouble() : 0.5;
+                        var fy = root.TryGetProperty("fy", out var fyProp) ? fyProp.GetDouble() : 0;
+                        _notchForm.BeginInvoke(() => _notchForm.GlideTo(fx, fy));
+                    }
+                    break;
+                case "window:resetPosition":
+                    _notchForm.BeginInvoke(() => _notchForm.ResetPosition());
                     break;
                 case "app:togglePause":
                     SetPaused(!_isPaused);
@@ -373,8 +467,9 @@ public sealed class NotchApplicationContext : ApplicationContext
             StartupService.SetLaunchAtStartup(_settings.LaunchAtStartup);
         }
 
-        _notchForm.UpdateVisualSettings(_settings, _telemetry.WindowsTheme, _telemetry.TransparencyEnabled);
+        _notchForm.UpdateVisualSettings(_settings);
         _settingsForm.ApplyTheme(_settings, _telemetry.WindowsTheme);
+        ApplyVisualizerSettings();
         Broadcast("settings:update", _settings);
     }
 
@@ -437,7 +532,7 @@ public sealed class NotchApplicationContext : ApplicationContext
     {
         _ = PowerNetworkService.ToggleWindowsTheme();
         RefreshTelemetrySnapshot(initial: false);
-        _notchForm.UpdateVisualSettings(_settings, _telemetry.WindowsTheme, _telemetry.TransparencyEnabled);
+        _notchForm.UpdateVisualSettings(_settings);
         _settingsForm.ApplyTheme(_settings, _telemetry.WindowsTheme);
     }
 
@@ -493,19 +588,77 @@ public sealed class NotchApplicationContext : ApplicationContext
         });
     }
 
-    private void OnSystemPowerChanged()
+    // Plug/unplug and full-charge alerts are raised from RefreshTelemetrySnapshot, so whichever of the power
+    // broadcast or the 1s poll notices the change first raises it exactly once.
+    private void OnSystemPowerChanged() => RefreshTelemetrySnapshot(initial: false);
+
+    /// <summary>Audio is only captured while a visualizer template is chosen.</summary>
+    private void ApplyVisualizerSettings()
     {
-        var previousCharging = _lastChargingState;
-        RefreshTelemetrySnapshot(initial: false);
-        if (_settings.Alerts.Power && _telemetry.HasBattery && _telemetry.IsCharging != previousCharging)
+        var beatSync = (_settings.DynamicColor.Enabled && _settings.DynamicColor.Mode == "beat")
+            || (_settings.Glass.RimCycle is { Enabled: true, Mode: "beat" });
+        if (_settings.Visualizer.Template == "off" && !beatSync) _audioLevels.Stop();
+        else _audioLevels.Start();
+        if (beatSync) { _lastBeatSeen = _audioLevels.BeatCount; _beatTimer.Start(); }
+        else _beatTimer.Stop();
+        _visualizer.ApplySettings(_settings.Visualizer, _settings.AccentColor);
+    }
+
+    private void OnPlugStateChanged(bool pluggedIn)
+    {
+        if (!_telemetry.HasBattery) return;
+        if (pluggedIn && _settings.Charging.Card)
         {
+            PushChargingCard(preview: false);
+            return;
+        }
+        if (!_settings.Alerts.Power) return;
+        PushAlert(new LiveAlert
+        {
+            Id = Guid.NewGuid().ToString("N")[..8],
+            Kind = "power",
+            Title = pluggedIn ? "Charger Connected" : "On Battery Power",
+            Subtitle = $"{_telemetry.BatteryPercent}%",
+            IsPositive = pluggedIn,
+            CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        });
+    }
+
+    private void PushChargingCard(bool preview)
+    {
+        // The card itself reads live numbers from telemetry; the alert only carries the moment it appeared
+        PushAlert(new LiveAlert
+        {
+            Id = Guid.NewGuid().ToString("N")[..8],
+            Kind = "charging",
+            Title = _telemetry.IsCharging ? "Charging" : "Charging preview",
+            ValuePercent = _telemetry.HasBattery ? _telemetry.BatteryPercent : 64,
+            IsPositive = true,
+            DurationMs = preview ? 6500 : 5200,
+            CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        });
+    }
+
+    private void CheckFullCharge(int previousPercent)
+    {
+        if (!_telemetry.IsCharging || _telemetry.BatteryPercent < 95)
+        {
+            _fullAlertShown = false; // re-arm once unplugged or drained
+            return;
+        }
+        if (_fullAlertShown || !_settings.Charging.FullAlert || !_telemetry.HasBattery) return;
+        if (_telemetry.BatteryPercent >= 100 && previousPercent is >= 0 and < 100)
+        {
+            _fullAlertShown = true;
             PushAlert(new LiveAlert
             {
                 Id = Guid.NewGuid().ToString("N")[..8],
-                Kind = "power",
-                Title = _telemetry.IsCharging ? "Charger Connected" : "On Battery Power",
-                Subtitle = $"{_telemetry.BatteryPercent}%",
-                IsPositive = _telemetry.IsCharging,
+                Kind = "charged",
+                Title = "Fully charged",
+                Subtitle = "You can unplug anytime",
+                ValuePercent = 100,
+                IsPositive = true,
+                DurationMs = 4200,
                 CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             });
         }
@@ -574,17 +727,23 @@ public sealed class NotchApplicationContext : ApplicationContext
         var monitors = PowerNetworkService.EnumerateMonitors();
         var fullscreenBlocked = _settings.AutoHideFullscreen && _fullscreenService.IsFullscreenActive(_notchForm.GetTargetMonitorHandle());
 
+        var plugChanged = !initial && charging != _lastChargingState;
+        var previousPercent = _lastBatteryPercent;
         if (initial)
         {
-            _lastChargingState = charging;
             _lastVolumePercent = volPct;
             _lastMutedState = muted;
             _lastBrightnessPercent = brightPct;
+            _fullAlertShown = charging && batPct >= 100; // don't announce "full" for a PC that started full
         }
-        else
-        {
-            _lastChargingState = charging;
-        }
+        _lastChargingState = charging;
+        _lastBatteryPercent = batPct;
+
+        var battery = hasBattery ? _batteryReport.Read(charging, batPct) : BatteryReportService.Unknown;
+        var stats = _stats.Sample();
+        var watchPrivacy = _settings.LiveInfo.PrivacyIndicators || _settings.LiveInfo.PrivacyAlerts;
+        var mic = watchPrivacy ? PrivacyMonitorService.Read("microphone") : default;
+        var cam = watchPrivacy ? PrivacyMonitorService.Read("webcam") : default;
 
         _telemetry = new SystemTelemetry
         {
@@ -592,6 +751,9 @@ public sealed class NotchApplicationContext : ApplicationContext
             BatteryPercent = batPct,
             IsCharging = charging,
             IsBatterySaver = saver,
+            ChargeRateW = battery.ChargeRateW,
+            MinutesToFull = battery.MinutesToFull,
+            BatteryHealthPercent = battery.HealthPercent,
             WifiConnected = wifiConn,
             WifiAvailable = _radioService.WifiAvailable || wifiConn,
             WifiRadioOn = _radioService.WifiAvailable ? _radioService.WifiOn : wifiConn,
@@ -608,6 +770,14 @@ public sealed class NotchApplicationContext : ApplicationContext
             WindowsTheme = winTheme,
             IsWindows11 = OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22000),
             TransparencyEnabled = transEnabled,
+            NetDownBps = stats.DownBps,
+            NetUpBps = stats.UpBps,
+            CpuPercent = stats.CpuPercent,
+            MemoryPercent = stats.MemoryPercent,
+            MicInUse = mic.InUse,
+            MicApp = mic.App ?? string.Empty,
+            CameraInUse = cam.InUse,
+            CameraApp = cam.App ?? string.Empty,
         };
 
         _notchForm.SetOverlayHidden(_isPaused || fullscreenBlocked);
@@ -619,12 +789,77 @@ public sealed class NotchApplicationContext : ApplicationContext
             _notchForm.SendEventJson(telemetryEnvelope);
             _settingsForm.SendEventJson(telemetryEnvelope);
         }
+
+        // Alerts go out after the telemetry they describe, so the card opens with fresh numbers
+        if (plugChanged) OnPlugStateChanged(charging);
+        if (!initial) CheckFullCharge(previousPercent);
+        CheckPrivacy(initial);
+    }
+
+    private void CheckPrivacy(bool initial)
+    {
+        var micStarted = _telemetry.MicInUse && !_lastMicInUse;
+        var camStarted = _telemetry.CameraInUse && !_lastCameraInUse;
+        _lastMicInUse = _telemetry.MicInUse;
+        _lastCameraInUse = _telemetry.CameraInUse;
+        if (initial || !_settings.LiveInfo.PrivacyAlerts || !(micStarted || camStarted)) return;
+
+        var what = camStarted && _telemetry.MicInUse ? "Camera & microphone" : camStarted ? "Camera" : "Microphone";
+        var app = camStarted ? _telemetry.CameraApp : _telemetry.MicApp;
+        PushAlert(new LiveAlert
+        {
+            Id = Guid.NewGuid().ToString("N")[..8],
+            Kind = "privacy",
+            Title = $"{what} in use",
+            Subtitle = string.IsNullOrEmpty(app) ? null : app,
+            IsPositive = false,
+            DurationMs = 3400,
+            CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        });
+    }
+
+    private void OnDriveChanged(char letter, bool arrived)
+    {
+        if (_notchForm.IsDisposed) return;
+        _notchForm.BeginInvoke(() =>
+        {
+            string? label = null;
+            if (arrived)
+            {
+                try
+                {
+                    var drive = new DriveInfo(letter.ToString());
+                    if (drive.DriveType != DriveType.Removable) return;
+                    label = drive.IsReady && !string.IsNullOrWhiteSpace(drive.VolumeLabel) ? drive.VolumeLabel : null;
+                }
+                catch
+                {
+                    return;
+                }
+                _removableDrives.Add(letter);
+            }
+            else if (!_removableDrives.Remove(letter))
+            {
+                return; // not a USB drive we announced
+            }
+
+            if (!_settings.LiveInfo.UsbAlerts) return;
+            PushAlert(new LiveAlert
+            {
+                Id = Guid.NewGuid().ToString("N")[..8],
+                Kind = "usb",
+                Title = arrived ? (label ?? "USB drive") : "USB drive removed",
+                Subtitle = arrived ? $"Connected as {letter}:" : $"{letter}: is safe to unplug",
+                IsPositive = arrived,
+                CreatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            });
+        });
     }
 
     private AppSnapshot BuildSnapshot() => new()
     {
         Settings = _settings,
-        Media = _mediaService.GetSnapshot(),
+        Media = WithAdState(_mediaService.GetSnapshot()),
         Telemetry = _telemetry,
         ClipboardItems = _clipboardService.GetItems(),
         IsPaused = _isPaused,
@@ -707,13 +942,17 @@ public sealed class NotchApplicationContext : ApplicationContext
     private void ExitApplication()
     {
         _pollTimer.Stop();
+        _beatTimer.Dispose();
         _trayIcon.Visible = false;
         _trayIcon.Dispose();
         _messageWindow.Dispose();
         _radioService.Dispose();
         _bluetoothService.Dispose();
         _audioService.Dispose();
+        _audioLevels.Dispose();
+        _visualizer.Dispose();
         _mediaService.Dispose();
+        _adSkip.Dispose();
         _settingsForm.Dispose();
         _notchForm.Dispose();
         ExitThread();
@@ -726,6 +965,13 @@ public sealed class NotchApplicationContext : ApplicationContext
         public event Action? HotkeyPressed;
         public event Action? PowerStatusChanged;
         public event Action? ClipboardUpdated;
+        /// <summary>A drive letter appeared (true) or went away (false).</summary>
+        public event Action<char, bool>? VolumeArrivedOrRemoved;
+
+        private const int WM_DEVICECHANGE = 0x0219;
+        private const int DBT_DEVICEARRIVAL = 0x8000;
+        private const int DBT_DEVICEREMOVECOMPLETE = 0x8004;
+        private const int DBT_DEVTYP_VOLUME = 2;
 
         public EventMessageWindow()
         {
@@ -756,6 +1002,18 @@ public sealed class NotchApplicationContext : ApplicationContext
             else if (m.Msg == NativeMethods.WM_CLIPBOARDUPDATE)
             {
                 ClipboardUpdated?.Invoke();
+            }
+            else if (m.Msg == WM_DEVICECHANGE && m.LParam != IntPtr.Zero
+                && (m.WParam.ToInt32() == DBT_DEVICEARRIVAL || m.WParam.ToInt32() == DBT_DEVICEREMOVECOMPLETE)
+                && System.Runtime.InteropServices.Marshal.ReadInt32(m.LParam, 4) == DBT_DEVTYP_VOLUME)
+            {
+                // DEV_BROADCAST_VOLUME: size, devicetype, reserved, unitmask (bit 0 = A:)
+                var mask = System.Runtime.InteropServices.Marshal.ReadInt32(m.LParam, 12);
+                var arrived = m.WParam.ToInt32() == DBT_DEVICEARRIVAL;
+                for (var i = 0; i < 26; i++)
+                {
+                    if ((mask & (1 << i)) != 0) VolumeArrivedOrRemoved?.Invoke((char)('A' + i), arrived);
+                }
             }
             base.WndProc(ref m);
         }

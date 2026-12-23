@@ -1,14 +1,16 @@
-import { AudioWaveform, Check } from 'lucide-react';
+import { AudioWaveform, Check, Shuffle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { NotchSettings, VisualizerIntensity, VisualizerSettings, VisualizerTemplate } from '../types/ipc';
-import { VISUALIZER_TEMPLATE_OPTIONS } from '../utils/settings';
+import { BURST_STYLE_OPTIONS, VISUALIZER_TEMPLATE_OPTIONS } from '../utils/settings';
 import { ChangeScheduleSelect, describeSchedule } from './ChangeScheduleSelect';
+import { Segmented } from './StudioSettingsSections';
 
 interface VisualizerSettingsSectionProps {
   settings: NotchSettings;
   isDark: boolean;
   cardClass: string;
   onChange: (visualizer: VisualizerSettings) => void;
+  onPreviewBurst?: () => void;
   renderSwitch: (props: {
     id: string;
     label: string;
@@ -17,6 +19,12 @@ interface VisualizerSettingsSectionProps {
     onToggle: (checked: boolean) => void;
   }) => React.ReactNode;
 }
+
+const BURST_HINT = {
+  rare: 'Only standout hits and drops, at least 12 seconds apart',
+  balanced: 'Strong hits and drops, at least 6 seconds apart',
+  often: 'Any solid beat, at least 3.5 seconds apart',
+} as const;
 
 const INTENSITIES: { id: VisualizerIntensity; label: string }[] = [
   { id: 'subtle', label: 'Subtle' },
@@ -125,7 +133,7 @@ function TemplatePreview({ template, accent, t }: { template: VisualizerTemplate
   );
 }
 
-export function VisualizerSettingsSection({ settings, isDark, cardClass, onChange, renderSwitch }: VisualizerSettingsSectionProps) {
+export function VisualizerSettingsSection({ settings, isDark, cardClass, onChange, onPreviewBurst, renderSwitch }: VisualizerSettingsSectionProps) {
   const vis = settings.visualizer;
   const accent = settings.accentColor;
   const muted = isDark ? 'text-slate-400' : 'text-slate-600';
@@ -181,8 +189,8 @@ export function VisualizerSettingsSection({ settings, isDark, cardClass, onChang
                     ? 'bg-white/[0.08]'
                     : 'bg-white shadow-sm'
                   : isDark
-                    ? 'border-white/8 bg-white/[0.03] hover:bg-white/[0.06]'
-                    : 'border-slate-900/8 bg-white/50 hover:bg-white'
+                    ? 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06]'
+                    : 'border-slate-900/[0.08] bg-white/50 hover:bg-white'
               }`}
               style={active ? { borderColor: accent } : undefined}
             >
@@ -228,6 +236,67 @@ export function VisualizerSettingsSection({ settings, isDark, cardClass, onChang
                 : describeSchedule(vis.cycle, 'The effect')}
             </span>
             <ChangeScheduleSelect label="Change effect" value={vis.cycle} isDark={isDark} onChange={(cycle) => set({ cycle })} />
+          </div>
+        )}
+        {vis.template !== 'off' &&
+          renderSwitch({
+            id: 'visualizer-burst',
+            label: 'Big-beat burst',
+            description: settings.reducedMotion
+              ? 'Paused while Reduced motion is on'
+              : 'The heaviest beats reach across the whole screen for a second, then it is calm again',
+            checked: vis.burst.enabled,
+            onToggle: (enabled) => set({ burst: { ...vis.burst, enabled } }),
+          })}
+        {vis.template !== 'off' && vis.burst.enabled && (
+          <div className="pb-1">
+            <div role="radiogroup" aria-label="Burst style" className="flex flex-wrap gap-1.5 py-1.5">
+              {BURST_STYLE_OPTIONS.map((o) => {
+                const active = o.id === vis.burst.style;
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => set({ burst: { ...vis.burst, style: o.id } })}
+                    className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+                      active ? '' : isDark ? 'bg-white/[0.06] hover:bg-white/[0.12]' : 'bg-slate-900/[0.06] hover:bg-slate-900/[0.1]'
+                    }`}
+                    style={active ? { backgroundColor: accent, color: '#0B0F17' } : undefined}
+                  >
+                    {o.id === 'random' && <Shuffle className="h-3 w-3" aria-hidden="true" />}
+                    {o.label}
+                  </button>
+                );
+              })}
+            </div>
+            <p className={`pb-1 text-[11px] ${muted}`}>{BURST_STYLE_OPTIONS.find((o) => o.id === vis.burst.style)?.description}</p>
+            <Segmented
+              label="How often"
+              value={vis.burst.frequency}
+              options={[
+                { id: 'rare', label: 'Rare' },
+                { id: 'balanced', label: 'Balanced' },
+                { id: 'often', label: 'Often' },
+              ]}
+              accent={accent}
+              isDark={isDark}
+              onChange={(frequency) => set({ burst: { ...vis.burst, frequency } })}
+            />
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <span className={`text-[11px] ${muted}`}>{BURST_HINT[vis.burst.frequency]}</span>
+              {onPreviewBurst && (
+                <button
+                  type="button"
+                  onClick={onPreviewBurst}
+                  className="shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold"
+                  style={{ backgroundColor: `${accent}22`, color: accent }}
+                >
+                  Try it
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>

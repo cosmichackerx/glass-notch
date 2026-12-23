@@ -41,6 +41,11 @@ public sealed class AudioLevelService : IDisposable
 
     public AudioFrame Latest => _latest;
 
+    private readonly HeavyBeatDetector _heavy = new();
+    private volatile HeavyHit? _lastHit;
+    /// <summary>The latest measured kick, compared with the song's typical one.</summary>
+    public HeavyHit? LastHit => _lastHit;
+
     private long _beatCount;
     /// <summary>Beats detected since start; compare two reads to know if a beat happened in between.</summary>
     public long BeatCount => Interlocked.Read(ref _beatCount);
@@ -233,6 +238,9 @@ public sealed class AudioLevelService : IDisposable
             _lastBeatMs = nowMs;
             Interlocked.Increment(ref _beatCount);
         }
+
+        // Judged on the raw low end: the bands above are auto-gained, which hides how hard a kick really hits
+        if (_heavy.Observe(nowMs, Energy(35f, 160f), beat) is { } hit) _lastHit = hit;
 
         _latest = new AudioFrame(_smoothLevel, _smoothBass, _smoothMid, _smoothTreble, bands, beat);
     }

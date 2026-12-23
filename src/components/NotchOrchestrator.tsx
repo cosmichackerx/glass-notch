@@ -26,6 +26,7 @@ import { ExpandedIslandContent } from './ExpandedIslandContent';
 import { useArtworkColor } from '../utils/artColor';
 import { useDynamicAccent, useRimCycle } from '../utils/dynamicAccent';
 import { VALID_CHARGING_SCENES } from '../utils/settings';
+import { resolveDisplayLook } from '../utils/displayLook';
 
 /** Pointer travel (px) while pressed before a press becomes a drag instead of a click. */
 const DRAG_THRESHOLD_PX = 5;
@@ -437,6 +438,8 @@ export function NotchOrchestrator({
             </AnimatePresence>
 
             <GlassSurface
+              look={resolveDisplayLook(settings.displayTuning, telemetry)}
+              resting={currentMode === 'idle'}
               width={dimensions.pillWidth}
               height={dimensions.pillHeight}
               radius={dimensions.radius}

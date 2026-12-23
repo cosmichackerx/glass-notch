@@ -18,13 +18,14 @@ describe('visualizer and wing geometry', () => {
   it('defaults to the halo and rejects unknown templates or intensities', () => {
     expect(normalizeSettings({}).visualizer).toEqual(DEFAULT_SETTINGS.visualizer);
     const bad = normalizeSettings({
-      visualizer: { template: 'lasers' as never, intensity: 'max' as never, onlyWithMedia: false, cycle: { enabled: true, mode: 'beat', intervalSec: 5 } },
+      visualizer: { template: 'lasers' as never, intensity: 'max' as never, onlyWithMedia: false, cycle: { enabled: true, mode: 'beat', intervalSec: 5 }, burst: { enabled: true, style: 'x' as never, frequency: 'x' as never } },
     });
     expect(bad.visualizer).toEqual({
       template: 'halo',
       intensity: 'normal',
       onlyWithMedia: false,
       cycle: { enabled: true, mode: 'beat', intervalSec: 10 },
+      burst: { enabled: true, style: 'wave', frequency: 'balanced' },
     });
   });
 
@@ -57,6 +58,38 @@ describe('visualizer and wing geometry', () => {
     const off = { ...snapshot, settings: { ...snapshot.settings, visualizer: { ...snapshot.settings.visualizer, template: 'off' as const } } };
     rerender(<NotchOrchestrator snapshot={off} isNativeHost activeAlert={null} onDispatchCommand={dispatch} />);
     expect(lastGeometry(dispatch)?.visualizerActive).toBe(false);
+  });
+
+  it('offers the big-beat burst with its options and a preview', () => {
+    const onChange = vi.fn();
+    const onPreviewBurst = vi.fn();
+    const view = (burst: Partial<typeof DEFAULT_SETTINGS.visualizer.burst>) => (
+      <VisualizerSettingsSection
+        settings={{ ...DEFAULT_SETTINGS, reducedMotion: true, visualizer: { ...DEFAULT_SETTINGS.visualizer, burst: { ...DEFAULT_SETTINGS.visualizer.burst, ...burst } } }}
+        isDark
+        cardClass=""
+        onChange={onChange}
+        onPreviewBurst={onPreviewBurst}
+        renderSwitch={(p) => <button key={p.id} role="switch" aria-checked={p.checked} aria-label={p.label} onClick={() => p.onToggle(!p.checked)} />}
+      />
+    );
+    const { rerender } = render(view({}));
+    expect(screen.queryByRole('radio', { name: 'Edge thump' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'Big-beat burst' }));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ burst: { enabled: true, style: 'wave', frequency: 'balanced' } }));
+
+    rerender(view({ enabled: true }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Edge thump' }));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ burst: { enabled: true, style: 'edges', frequency: 'balanced' } }));
+    for (const [name, style] of [['Skyline', 'skyline'], ['Surprise me', 'random']] as const) {
+      fireEvent.click(screen.getByRole('radio', { name }));
+      expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ burst: { enabled: true, style, frequency: 'balanced' } }));
+      expect(normalizeSettings({ visualizer: { ...DEFAULT_SETTINGS.visualizer, burst: { enabled: true, style, frequency: 'rare' } } }).visualizer.burst.style).toBe(style);
+    }
+    fireEvent.click(screen.getByRole('radio', { name: 'Rare' }));
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ burst: { enabled: true, style: 'wave', frequency: 'rare' } }));
+    fireEvent.click(screen.getByRole('button', { name: 'Try it' }));
+    expect(onPreviewBurst).toHaveBeenCalledOnce();
   });
 
   it('picks a template and intensity from Settings', () => {

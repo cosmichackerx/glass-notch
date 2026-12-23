@@ -51,7 +51,7 @@ export function ChargingSettingsSection({
             type="button"
             onClick={onPreview}
             className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
-              isDark ? 'bg-white/10 hover:bg-white/15' : 'bg-slate-900/8 hover:bg-slate-900/12'
+              isDark ? 'bg-white/10 hover:bg-white/15' : 'bg-slate-900/[0.08] hover:bg-slate-900/12'
             }`}
           >
             <Play className="h-3 w-3" fill="currentColor" />
@@ -77,8 +77,8 @@ export function ChargingSettingsSection({
                     ? 'bg-white/[0.08]'
                     : 'bg-white shadow-sm'
                   : isDark
-                    ? 'border-white/8 bg-white/[0.03] hover:bg-white/[0.06]'
-                    : 'border-slate-900/8 bg-white/50 hover:bg-white'
+                    ? 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06]'
+                    : 'border-slate-900/[0.08] bg-white/50 hover:bg-white'
               }`}
               style={active ? { borderColor: accent } : undefined}
             >

@@ -378,7 +378,7 @@ export function ExpandedIslandContent({
                 </div>
                 <div
                   className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                    isDark ? 'bg-white/8 text-slate-300' : 'bg-slate-900/6 text-slate-700'
+                    isDark ? 'bg-white/[0.08] text-slate-300' : 'bg-slate-900/6 text-slate-700'
                   }`}
                 >
                   <Disc3 className="h-3.5 w-3.5 opacity-70" />
@@ -665,7 +665,7 @@ export function ExpandedIslandContent({
               type="button"
               onClick={() => onOpenWindowsSettingsPage('main')}
               className={`shrink-0 rounded-lg px-2 py-1 text-[10px] font-semibold ${
-                isDark ? 'bg-white/10 hover:bg-white/16' : 'bg-slate-900/8 hover:bg-slate-900/14'
+                isDark ? 'bg-white/10 hover:bg-white/16' : 'bg-slate-900/[0.08] hover:bg-slate-900/14'
               }`}
               title="Open Windows Settings"
             >

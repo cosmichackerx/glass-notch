@@ -147,6 +147,9 @@ public sealed partial class SettingsService
             DynamicColor = input.DynamicColor is { } dc
                 ? dc with { Mode = dc.Mode is "timed" or "song" or "beat" ? dc.Mode : "timed", IntervalSec = Math.Clamp(dc.IntervalSec, 10, 3600) }
                 : new DynamicColorSettings(),
+            DisplayTuning = input.DisplayTuning is { } tuning
+                ? tuning with { Panel = tuning.Panel is "auto" or "oled" or "lcd" ? tuning.Panel : "auto" }
+                : new DisplayTuningSettings(),
         };
     }
 
@@ -199,6 +202,13 @@ public sealed partial class SettingsService
         {
             Template = input.Template is "off" or "halo" or "ripple" or "skirt" or "sparks" or "waves" ? input.Template : "halo",
             Intensity = input.Intensity is "subtle" or "normal" or "bold" ? input.Intensity : "normal",
+            Burst = input.Burst is { } burst
+                ? burst with
+                {
+                    Style = burst.Style == "random" || UI.ScreenBurstWindow.Styles.Contains(burst.Style) ? burst.Style : "wave",
+                    Frequency = burst.Frequency is "rare" or "balanced" or "often" ? burst.Frequency : "balanced",
+                }
+                : new BurstSettings(),
         };
     }
 

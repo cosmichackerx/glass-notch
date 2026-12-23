@@ -45,7 +45,7 @@ const SETTINGS_TABS: {
   {
     id: "island",
     label: "Island & glass",
-    hint: "Rim light, readouts",
+    hint: "Screen, rim light, readouts",
     Icon: Gem,
   },
   {
@@ -113,6 +113,7 @@ import {
   MediaExtrasSection,
   QuickLaunchSection,
 } from "./StudioSettingsSections";
+import { DisplayTuningSection } from "./DisplayTuningSection";
 
 interface SettingsViewProps {
   settings: NotchSettings;
@@ -126,6 +127,7 @@ interface SettingsViewProps {
   onOpenConfigFolder: () => void;
   /** Show the charging card in the island now (native host only). */
   onPreviewCharging?: () => void;
+  onPreviewBurst?: () => void;
   /** Move the island back to its default spot (native host only). */
   onResetPosition?: () => void;
   /** Sends island move commands to the host (joystick); absent in the browser preview. */
@@ -198,6 +200,7 @@ export function SettingsView({
   onReset,
   onOpenConfigFolder,
   onPreviewCharging,
+  onPreviewBurst,
   onResetPosition,
   onIslandCommand,
   onClose,
@@ -268,7 +271,7 @@ export function SettingsView({
             onClick={onOpenConfigFolder}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
               isDark
-                ? "bg-white/8 hover:bg-white/14"
+                ? "bg-white/[0.08] hover:bg-white/14"
                 : "bg-slate-900/6 hover:bg-slate-900/12"
             }`}
           >
@@ -280,7 +283,7 @@ export function SettingsView({
             onClick={onReset}
             className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-[12px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
               isDark
-                ? "bg-white/8 hover:bg-white/14"
+                ? "bg-white/[0.08] hover:bg-white/14"
                 : "bg-slate-900/6 hover:bg-slate-900/12"
             }`}
           >
@@ -392,8 +395,8 @@ export function SettingsView({
                                 ? "border-sky-400/70 bg-white/12"
                                 : "border-sky-500 bg-white shadow-sm"
                               : isDark
-                                ? "border-white/8 bg-white/[0.03] hover:bg-white/[0.07]"
-                                : "border-slate-900/8 bg-white/50 hover:bg-white"
+                                ? "border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.07]"
+                                : "border-slate-900/[0.08] bg-white/50 hover:bg-white"
                           }`}
                         >
                           <span
@@ -915,6 +918,20 @@ export function SettingsView({
 
           {tab === "island" && (
             <>
+              <DisplayTuningSection
+                settings={settings}
+                telemetry={telemetry}
+                isDark={isDark}
+                cardClass={cardClass}
+                onChange={update}
+                renderSwitch={(props) => (
+                  <SwitchRow
+                    {...props}
+                    accentColor={settings.accentColor}
+                    isDark={isDark}
+                  />
+                )}
+              />
               <GlassStudioSection
                 settings={settings}
                 isDark={isDark}
@@ -965,6 +982,7 @@ export function SettingsView({
                 isDark={isDark}
                 cardClass={cardClass}
                 onChange={(visualizer) => update({ visualizer })}
+                onPreviewBurst={onPreviewBurst}
                 renderSwitch={(props) => (
                   <SwitchRow
                     {...props}

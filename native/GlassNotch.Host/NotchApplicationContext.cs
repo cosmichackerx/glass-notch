@@ -47,6 +47,7 @@ public sealed class NotchApplicationContext : ApplicationContext
     private long _lastBeatSentMs;
     private string? _lastTrackKey;
     private readonly AdSkipService _adSkip = new();
+    private readonly DisplayProfileService _display = new();
 
     private MediaState WithAdState(MediaState media) => media with { AdSkippable = media.HasMedia && _adSkip.Available };
     private bool _lastMicInUse;
@@ -363,6 +364,9 @@ public sealed class NotchApplicationContext : ApplicationContext
                 case "window:dragStart":
                     _notchForm.BeginInvoke(() => _notchForm.BeginDrag());
                     break;
+                case "visualizer:previewBurst":
+                    _notchForm.BeginInvoke(_visualizer.PreviewBurst);
+                    break;
                 case "visualizer:accent":
                     var liveHex = doc.RootElement.TryGetProperty("color", out var colorProp) && colorProp.ValueKind == JsonValueKind.String
                         ? colorProp.GetString()
@@ -601,7 +605,7 @@ public sealed class NotchApplicationContext : ApplicationContext
         else _audioLevels.Start();
         if (beatSync) { _lastBeatSeen = _audioLevels.BeatCount; _beatTimer.Start(); }
         else _beatTimer.Stop();
-        _visualizer.ApplySettings(_settings.Visualizer, _settings.AccentColor);
+        _visualizer.ApplySettings(_settings.Visualizer, _settings.AccentColor, _settings.ReducedMotion);
     }
 
     private void OnPlugStateChanged(bool pluggedIn)
@@ -778,7 +782,11 @@ public sealed class NotchApplicationContext : ApplicationContext
             MicApp = mic.App ?? string.Empty,
             CameraInUse = cam.InUse,
             CameraApp = cam.App ?? string.Empty,
+            Display = _display.Read(Screen.FromControl(_notchForm)),
         };
+
+        var tuning = _settings.DisplayTuning;
+        _visualizer.SetFrameRate(onBattery: hasBattery && !charging, saveBattery: tuning.Auto && tuning.SaveBattery, smooth: tuning.Auto);
 
         _notchForm.SetOverlayHidden(_isPaused || fullscreenBlocked);
 

@@ -3,16 +3,17 @@ import { motion, useAnimationControls } from 'framer-motion';
 import type { ExpandFeel, HourlyChime, MotionSpeed, ResolvedThemeId, RimLight } from '../types/ipc';
 import { getExpandSpring, getMotionDurationSec, hexToRgb } from '../utils/formatters';
 import { RIM_LIGHT_OPTIONS } from '../utils/settings';
+import { STANDARD_LOOK, toDisplayP3, useBurnInGuard, type DisplayLook } from '../utils/displayLook';
 
 /** The rim's conic gradient: a preset palette, or a travelling highlight in the accent colour. */
-export function rimGradient(rim: RimLight, accentColor: string): string | null {
+export function rimGradient(rim: RimLight, accentColor: string, wideColor = false): string | null {
   if (rim === 'none') return null;
   const preset = RIM_LIGHT_OPTIONS.find((o) => o.id === rim);
   const stops =
     preset && preset.stops.length > 0
       ? preset.stops
       : [`${accentColor}10`, `${accentColor}F0`, `${accentColor}30`, `${accentColor}10`, `${accentColor}90`, `${accentColor}10`];
-  return `conic-gradient(from var(--gn-rim-angle, 0deg), ${stops.join(', ')})`;
+  return `conic-gradient(from var(--gn-rim-angle, 0deg), ${(wideColor ? stops.map(toDisplayP3) : stops).join(', ')})`;
 }
 
 interface GlassSurfaceProps {
@@ -46,6 +47,10 @@ interface GlassSurfaceProps {
   chimeKey?: number;
   /** The content gives a small sideways nudge whenever this changes. */
   nudgeKey?: string | null;
+  /** Tuning for the screen the island is on. */
+  look?: DisplayLook;
+  /** Nothing is going on: the island may dim itself to protect an OLED panel. */
+  resting?: boolean;
   className?: string;
   children: ReactNode;
   onMouseEnter?: () => void;
@@ -153,14 +158,22 @@ export function GlassSurface({
   chime = 'off',
   chimeKey = 0,
   nudgeKey = null,
+  look = STANDARD_LOOK,
+  resting = false,
   className = '',
   children,
   onMouseEnter,
   onMouseLeave,
   onClick,
 }: GlassSurfaceProps) {
-  const palette = getThemePalette(themeId);
-  const isDark = !palette.isLight;
+  const themePalette = getThemePalette(themeId);
+  const isDark = !themePalette.isLight;
+  // OLED: black pixels are switched off, so dark glass becomes true black; coloured themes keep their halo
+  const palette =
+    look.trueBlack && isDark
+      ? { ...themePalette, topRgba: () => 'rgb(0, 0, 0)', bottomRgba: () => 'rgb(0, 0, 0)' }
+      : themePalette;
+  const guard = useBurnInGuard(look.burnInGuard, resting);
   const blurPx = Math.round((blurIntensity / 100) * 34 + 6);
   const { r, g, b } = hexToRgb(accentColor);
 
@@ -177,13 +190,14 @@ export function GlassSurface({
     void nudge.start({ x: [0, -4, 4, -2.5, 2, 0], transition: { duration: 0.42, ease: 'easeOut' } });
   }, [nudgeKey, reducedMotion, nudge]);
 
-  const rimBackground = rimGradient(rim, accentColor);
+  const rimBackground = rimGradient(rim, accentColor, look.wideColor);
   const tint = tintColor ? hexToRgb(tintColor) : null;
 
   const backgroundGradient = `linear-gradient(180deg, ${palette.topRgba(baseAlpha)} 0%, ${palette.bottomRgba(baseAlpha)} 100%)`;
 
   const borderWidth = themeId === 'high-contrast' ? 2 : 1;
-  const borderStroke = palette.border;
+  // A limited-colour LCD washes thin light lines out, so they are drawn a little stronger there
+  const borderStroke = look.vivid && themeId === 'dark' ? 'rgba(255, 255, 255, 0.24)' : palette.border;
 
   const boxShadow = isDark
     ? `0 16px 38px rgba(0, 0, 0, 0.50), 0 2px 8px rgba(0, 0, 0, 0.30), inset 0 1px 0 rgba(255, 255, 255, 0.20), inset 0 0 0 ${borderWidth}px ${borderStroke}`
@@ -234,12 +248,13 @@ export function GlassSurface({
       className={`relative overflow-hidden select-none ${className}`}
     >
       {/* Subtle Acrylic fractal micro-grain texture */}
-      {themeId !== 'high-contrast' && (
+      {themeId !== 'high-contrast' && !(look.trueBlack && isDark) && (
         <svg
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full"
           style={{
-            opacity: isDark ? 0.032 : 0.022,
+            // More grain on limited-colour panels: it hides the banding they show in dark gradients
+            opacity: isDark ? (look.vivid ? 0.05 : 0.032) : 0.022,
             mixBlendMode: isDark ? 'overlay' : 'multiply',
           }}
         >
@@ -310,19 +325,30 @@ export function GlassSurface({
         <div
           aria-hidden="true"
           data-testid="glass-rim"
-          className={`gn-rim pointer-events-none absolute inset-0 ${rimMotion && !reducedMotion ? 'gn-rim-spin' : ''}`}
+          className={`gn-rim pointer-events-none absolute inset-0 ${rimMotion && !reducedMotion ? 'gn-rim-spin' : ''} ${look.saveBattery ? 'gn-rim-eco' : ''}`}
           style={{
             borderRadius: 'inherit',
             padding: rimWidth,
             background: rimBackground,
-            opacity: rim === 'accent' ? 0.95 : 0.8,
+            opacity: guard.dim ? 0.4 : rim === 'accent' || look.vivid ? 0.95 : 0.8,
+            filter: look.vivid ? 'saturate(1.3) brightness(1.1)' : undefined,
+            transition: 'opacity 1.2s ease',
           }}
         />
       )}
 
-      <motion.div animate={nudge} className="relative z-10 h-full w-full">
-        {children}
-      </motion.div>
+      <div
+        className="relative z-10 h-full w-full"
+        style={
+          look.burnInGuard
+            ? { transform: `translate(${guard.x}px, ${guard.y}px)`, opacity: guard.dim ? 0.6 : 1, transition: 'opacity 1.2s ease, transform 2s ease' }
+            : undefined
+        }
+      >
+        <motion.div animate={nudge} className="h-full w-full">
+          {children}
+        </motion.div>
+      </div>
     </motion.div>
   );
 

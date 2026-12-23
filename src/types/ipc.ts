@@ -97,6 +97,27 @@ export type QuickLaunchId =
   | 'spotify';
 
 /** Accent colour that changes by itself: on a timer, with each song, or on the beat. */
+/** Adapts the look and the effort to the screen and the PC. */
+export interface DisplayTuningSettings {
+  auto: boolean;
+  panel: 'auto' | 'oled' | 'lcd';
+  burnInGuard: boolean;
+  saveBattery: boolean;
+}
+
+/** What the host knows about the island's screen and this PC. */
+export interface DisplayProfile {
+  panel: 'oled' | 'lcd' | 'unknown';
+  /** Stated by the monitor, estimated from its black level, or not known. */
+  panelSource: 'reported' | 'estimated' | 'none';
+  isInternal: boolean;
+  formFactor: 'laptop' | 'tablet' | 'desktop';
+  refreshHz: number;
+  maxNits: number;
+  gamut: 'narrow' | 'srgb' | 'wide';
+  sizeInches: number;
+}
+
 export interface DynamicColorSettings {
   enabled: boolean;
   mode: 'timed' | 'song' | 'beat';
@@ -119,6 +140,16 @@ export type ChargingScene = 'liquid' | 'cells' | 'ion' | 'trace' | 'spectrum' | 
 export type VisualizerTemplate = 'off' | 'halo' | 'ripple' | 'skirt' | 'sparks' | 'waves';
 export type VisualizerIntensity = 'subtle' | 'normal' | 'bold';
 
+/** One effect, or 'random' for a different one each time. */
+export type BurstStyle = 'wave' | 'edges' | 'echo' | 'skyline' | 'sweep' | 'sparks' | 'random';
+
+/** The whole-screen effect on the heaviest beats. */
+export interface BurstSettings {
+  enabled: boolean;
+  style: BurstStyle;
+  frequency: 'rare' | 'balanced' | 'often';
+}
+
 export interface VisualizerSettings {
   template: VisualizerTemplate;
   intensity: VisualizerIntensity;
@@ -126,6 +157,7 @@ export interface VisualizerSettings {
   onlyWithMedia: boolean;
   /** The effect switches between templates by itself. */
   cycle: DynamicColorSettings;
+  burst: BurstSettings;
 }
 
 export interface ChargingSettings {
@@ -186,6 +218,7 @@ export interface NotchSettings {
   quickLaunch: QuickLaunchId[];
   mediaExtras: MediaExtras;
   dynamicColor: DynamicColorSettings;
+  displayTuning: DisplayTuningSettings;
 }
 
 export interface MediaState {
@@ -251,6 +284,7 @@ export interface SystemTelemetry {
   micApp?: string;
   cameraInUse?: boolean;
   cameraApp?: string;
+  display?: DisplayProfile;
 }
 
 export interface ClipboardItem {
@@ -309,6 +343,7 @@ export interface AppSnapshot {
 export type HostCommand =
   | { type: 'ready' }
   | { type: 'charging:preview' }
+  | { type: 'visualizer:previewBurst' }
   | { type: 'app:launch'; app: QuickLaunchId }
   | { type: 'media:skipAd' }
   /** Move the island by logical pixels (joystick); done = the stick was let go, so save the spot. */

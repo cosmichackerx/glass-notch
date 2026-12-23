@@ -2,15 +2,24 @@
 
 All notable changes to **Glass Notch** are documented in this file.
 
-## [1.1.0] — 2026-12-04
+## [1.1.0] — 2026-12-24
 
 ### Added
+- **Island shapes**, including an orb, and a **Move island** tab with a joystick.
+- **Music visualizer** around the island: five effects that can change by themselves, on a timer, per song or on the beat.
+- **Big-beat burst** (off by default): the heaviest beats reach across the whole screen for about a second. Six styles, or a random one each time.
+- **Display tuning:** adapts to the screen and the PC (true black on OLED, stronger light on limited-colour LCDs, wide-colour rim light, fewer frames on battery).
+- **Charging card** with several scenes, rim light, idle readouts, quick launch and a Skip ad button.
+- **Tabbed settings.**
 - **Windows Radio & System Quick Settings (`Controls` tab + No-Media quick pills):** Native `Windows.Devices.Radios.Radio` toggles (`RadioService`) to turn **Wi-Fi** and **Bluetooth** radios on/off directly from Glass Notch, **Sound / Mute**, **Windows Light/Dark OS Mode** switcher (`AppsUseLightTheme` / `SystemUsesLightTheme` + `ImmersiveColorSet` broadcast), **Hover / Click-Only** Focus Guard toggle, **Screen Snip** (`ms-screenclip:`), and **Win Settings** shortcut (`ms-settings:`).
 - **Wi-Fi Radio Live Activity Alert:** Compact pill feedback showing `"Wi-Fi Enabled"` / `"Wi-Fi Disabled"` when toggled.
 - **Immersive External Equalizer Wings:** Compact media mode floats symmetrical glowing equalizer bars outside the left and right edges of the capsule (paired with Win32 `CombineRgn` OS click-through regions), configurable in Settings (`Outside Pill`, `Inside Pill`, or `Off`).
 - **7-Theme Glass Studio:** Added `Aurora`, `Emerald`, `Velvet`, and assistive `Contrast` (`2px` high-contrast rim) alongside `Obsidian`, `Porcelain`, and `Windows Auto`, plus toggleable **Immersive Ambient Halo** and **Assistive Text Size (`Standard` / `Large`)**.
 - **Slow Silky Motion Curves:** Slowed default Framer Motion spring transitions (`stiffness: 155, damping: 24, mass: 1.2`, `0.36s` duration) with user-selectable **Motion Speed** (`Slow`, `Balanced`, `Snappy`).
 - **Live Clipboard History (`Clips`) & Scratchpad:** Native `WM_CLIPBOARDUPDATE` listener capturing recent text snippets for 1-click reuse plus persistent **Quick Scratchpad**.
+
+### Changed
+- Moved from .NET 8 to .NET 10.
 
 ### Removed
 - **Quick Tray Removed:** Deleted the `Tray` tab, `TrayDragService`, `FilesDropped` drag-and-drop handlers, and `TrayDrop` alert toggle per user request.

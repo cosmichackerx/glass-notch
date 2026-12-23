@@ -45,6 +45,17 @@ public sealed record VisualizerSettings
     public bool OnlyWithMedia { get; init; } = true;
     /// <summary>The effect switches between templates by itself.</summary>
     public DynamicColorSettings Cycle { get; init; } = new();
+    public BurstSettings Burst { get; init; } = new();
+}
+
+/// <summary>The whole-screen effect on the heaviest beats.</summary>
+public sealed record BurstSettings
+{
+    public bool Enabled { get; init; }
+    /// <summary>wave, edges, echo, skyline, sweep, sparks, or random (a different one each time)</summary>
+    public string Style { get; init; } = "wave";
+    /// <summary>rare, balanced, often</summary>
+    public string Frequency { get; init; } = "balanced";
 }
 
 /// <summary>Rim light, glass and motion fine-tuning of the island.</summary>
@@ -110,6 +121,30 @@ public sealed record DynamicColorSettings
     public int IntervalSec { get; init; } = 60;
 }
 
+/// <summary>Adapts the look and the effort to the screen and the PC.</summary>
+public sealed record DisplayTuningSettings
+{
+    public bool Auto { get; init; } = true;
+    public string Panel { get; init; } = "auto"; // "auto" | "oled" | "lcd"
+    /// <summary>OLED: shift the content by a pixel now and then, and dim the resting island.</summary>
+    public bool BurnInGuard { get; init; } = true;
+    /// <summary>Fewer animation frames while a laptop runs on battery.</summary>
+    public bool SaveBattery { get; init; } = true;
+}
+
+/// <summary>What is known about the island's screen and this PC.</summary>
+public sealed record DisplayProfile
+{
+    public string Panel { get; init; } = "unknown"; // "oled" | "lcd" | "unknown"
+    public string PanelSource { get; init; } = "none"; // "reported" | "estimated" | "none"
+    public bool IsInternal { get; init; }
+    public string FormFactor { get; init; } = "desktop"; // "laptop" | "tablet" | "desktop"
+    public int RefreshHz { get; init; } = 60;
+    public int MaxNits { get; init; }
+    public string Gamut { get; init; } = "srgb"; // "narrow" | "srgb" | "wide"
+    public double SizeInches { get; init; }
+}
+
 public sealed record NotchSettings
 {
     public int Version { get; init; } = 3;
@@ -143,6 +178,7 @@ public sealed record NotchSettings
     public IReadOnlyList<string> QuickLaunch { get; init; } = ["explorer", "calculator", "terminal", "settings"];
     public MediaExtras MediaExtras { get; init; } = new();
     public DynamicColorSettings DynamicColor { get; init; } = new();
+    public DisplayTuningSettings DisplayTuning { get; init; } = new();
 }
 
 public sealed record MediaState
@@ -211,6 +247,7 @@ public sealed record SystemTelemetry
     public string MicApp { get; init; } = string.Empty;
     public bool CameraInUse { get; init; }
     public string CameraApp { get; init; } = string.Empty;
+    public DisplayProfile Display { get; init; } = new();
 }
 
 public sealed record ClipboardItem

@@ -103,6 +103,11 @@ input[type='range'].glass-slider:hover::-webkit-slider-thumb {
   animation: gn-rim-spin 7s linear infinite;
 }
 
+/* On battery: about 12 steps a second instead of every frame */
+.gn-rim-eco {
+  animation-timing-function: steps(84);
+}
+
 @keyframes gn-rim-spin {
   to {
     --gn-rim-angle: 360deg;

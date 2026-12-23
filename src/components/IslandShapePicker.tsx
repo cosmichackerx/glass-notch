@@ -68,8 +68,8 @@ export function IslandShapePicker({ value, accentColor, isDark, onChange }: Isla
                   ? 'bg-white/[0.08]'
                   : 'bg-white shadow-sm'
                 : isDark
-                  ? 'border-white/8 bg-white/[0.03] hover:bg-white/[0.06]'
-                  : 'border-slate-900/8 bg-white/50 hover:bg-white'
+                  ? 'border-white/[0.08] bg-white/[0.03] hover:bg-white/[0.06]'
+                  : 'border-slate-900/[0.08] bg-white/50 hover:bg-white'
             }`}
             style={active ? { borderColor: accentColor } : undefined}
           >

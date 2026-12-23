@@ -9,6 +9,7 @@ import type {
   NotchSettings,
   ResolvedThemeId,
   ThemePreference,
+  BurstStyle,
   VisualizerIntensity,
   VisualizerTemplate,
 } from '../types/ipc';
@@ -120,6 +121,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
     intensity: 'normal',
     onlyWithMedia: true,
     cycle: { enabled: false, mode: 'timed', intervalSec: 60 },
+    burst: { enabled: false, style: 'wave', frequency: 'balanced' },
   },
   glass: {
     rim: 'accent',
@@ -153,6 +155,7 @@ export const DEFAULT_SETTINGS: NotchSettings = {
     peekControls: true,
     artGlow: true,
   },
+  displayTuning: { auto: true, panel: 'auto', burnInGuard: true, saveBattery: true },
   dynamicColor: {
     enabled: false,
     mode: 'timed',
@@ -218,13 +221,14 @@ function cloneDefaults(): NotchSettings {
     widgets: { ...DEFAULT_SETTINGS.widgets },
     alerts: { ...DEFAULT_SETTINGS.alerts },
     charging: { ...DEFAULT_SETTINGS.charging },
-    visualizer: { ...DEFAULT_SETTINGS.visualizer, cycle: { ...DEFAULT_SETTINGS.visualizer.cycle } },
+    visualizer: { ...DEFAULT_SETTINGS.visualizer, cycle: { ...DEFAULT_SETTINGS.visualizer.cycle }, burst: { ...DEFAULT_SETTINGS.visualizer.burst } },
     glass: { ...DEFAULT_SETTINGS.glass, rimCycle: { ...DEFAULT_SETTINGS.glass.rimCycle } },
     idleWidgets: { ...DEFAULT_SETTINGS.idleWidgets, items: [...DEFAULT_SETTINGS.idleWidgets.items] },
     liveInfo: { ...DEFAULT_SETTINGS.liveInfo },
     quickLaunch: [...DEFAULT_SETTINGS.quickLaunch],
     mediaExtras: { ...DEFAULT_SETTINGS.mediaExtras },
     dynamicColor: { ...DEFAULT_SETTINGS.dynamicColor },
+    displayTuning: { ...DEFAULT_SETTINGS.displayTuning },
   };
 }
 
@@ -367,6 +371,7 @@ export function normalizeSettings(input: Partial<NotchSettings> | null | undefin
         : DEFAULT_SETTINGS.visualizer.intensity,
       onlyWithMedia: input.visualizer?.onlyWithMedia ?? DEFAULT_SETTINGS.visualizer.onlyWithMedia,
       cycle: normalizeSchedule(input.visualizer?.cycle),
+      burst: normalizeBurst(input.visualizer?.burst),
     },
     glass: {
       rim: VALID_RIMS.includes(input.glass?.rim as RimLight) ? (input.glass?.rim as RimLight) : DEFAULT_SETTINGS.glass.rim,
@@ -403,6 +408,30 @@ export function normalizeSettings(input: Partial<NotchSettings> | null | undefin
       artGlow: input.mediaExtras?.artGlow ?? DEFAULT_SETTINGS.mediaExtras.artGlow,
     },
     dynamicColor: normalizeSchedule(input.dynamicColor),
+    displayTuning: {
+      auto: input.displayTuning?.auto ?? DEFAULT_SETTINGS.displayTuning.auto,
+      panel: (['auto', 'oled', 'lcd'] as const).find((p) => p === input.displayTuning?.panel) ?? 'auto',
+      burnInGuard: input.displayTuning?.burnInGuard ?? DEFAULT_SETTINGS.displayTuning.burnInGuard,
+      saveBattery: input.displayTuning?.saveBattery ?? DEFAULT_SETTINGS.displayTuning.saveBattery,
+    },
+  };
+}
+
+export const BURST_STYLE_OPTIONS: readonly { id: BurstStyle; label: string; description: string }[] = [
+  { id: 'random', label: 'Surprise me', description: 'A different effect each time, never the same twice in a row' },
+  { id: 'wave', label: 'Screen wave', description: 'A soft wave of light rolls out from the island' },
+  { id: 'edges', label: 'Edge thump', description: 'The screen edges glow in two quick pulses' },
+  { id: 'echo', label: 'Echo rings', description: 'Fine rings follow each other across the screen' },
+  { id: 'skyline', label: 'Skyline', description: 'The song\u2019s spectrum rises from the bottom of the screen' },
+  { id: 'sweep', label: 'Light sweep', description: 'A slanted sheet of light glides across' },
+  { id: 'sparks', label: 'Spark shower', description: 'Glowing sparks fly from the island over the whole screen' },
+];
+
+function normalizeBurst(input: Partial<NotchSettings['visualizer']['burst']> | undefined): NotchSettings['visualizer']['burst'] {
+  return {
+    enabled: input?.enabled ?? false,
+    style: BURST_STYLE_OPTIONS.find((o) => o.id === input?.style)?.id ?? 'wave',
+    frequency: (['rare', 'balanced', 'often'] as const).find((f) => f === input?.frequency) ?? 'balanced',
   };
 }
 

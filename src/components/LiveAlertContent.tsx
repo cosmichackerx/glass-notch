@@ -118,7 +118,7 @@ export function LiveAlertContent({
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
         <div
           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${
-            isDark ? 'bg-white/10' : 'bg-slate-900/8'
+            isDark ? 'bg-white/10' : 'bg-slate-900/[0.08]'
           }`}
         >
           {renderIcon()}

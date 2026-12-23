@@ -24,7 +24,7 @@ export interface SwitchProps {
   onToggle: (checked: boolean) => void;
 }
 
-interface SectionsProps {
+export interface SectionsProps {
   settings: NotchSettings;
   isDark: boolean;
   cardClass: string;
@@ -32,7 +32,7 @@ interface SectionsProps {
   renderSwitch: (props: SwitchProps) => ReactNode;
 }
 
-function SectionTitle({ id, icon, title, hint, accent, muted }: { id: string; icon: ReactNode; title: string; hint: string; accent: string; muted: string }) {
+export function SectionTitle({ id, icon, title, hint, accent, muted }: { id: string; icon: ReactNode; title: string; hint: string; accent: string; muted: string }) {
   return (
     <div className="mb-3">
       <h2 id={id} className="flex items-center gap-2 text-[13px] font-semibold">
@@ -91,7 +91,7 @@ function RangeRow({ id, label, value, min, max, step = 1, format, accent, isDark
   );
 }
 
-function Segmented<T extends string>({
+export function Segmented<T extends string>({
   label,
   value,
   options,
@@ -172,7 +172,7 @@ export function GlassStudioSection({ settings, isDark, cardClass, onChange, rend
               aria-label={`Rim light: ${opt.label}`}
               onClick={() => set({ rim: opt.id })}
               className={`flex w-[74px] flex-col items-center gap-1.5 rounded-xl border px-1 py-2 transition-colors ${
-                active ? '' : isDark ? 'border-white/8 hover:bg-white/[0.05]' : 'border-slate-900/8 hover:bg-white'
+                active ? '' : isDark ? 'border-white/[0.08] hover:bg-white/[0.05]' : 'border-slate-900/[0.08] hover:bg-white'
               }`}
               style={active ? { borderColor: accent, backgroundColor: `${accent}14` } : undefined}
             >

@@ -1,6 +1,5 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 using GlassNotch.Host.Models;
 using GlassNotch.Host.Services;
@@ -14,7 +13,9 @@ namespace GlassNotch.Host.UI;
 /// </summary>
 public sealed class VisualizerWindow : Form
 {
-    private const int FrameMs = 33;
+    private const int FrameMs = 33;        // ~30 fps: the standard rate
+    private const int SmoothFrameMs = 15;  // ~60 fps: plugged in or a desktop PC (WM_TIMER ticks in ~15.6 ms steps)
+    private const int BatteryFrameMs = 46; // ~21 fps: saving battery
     private const int MaxSparks = 220;
     private const int MaxRipples = 6;
 
@@ -54,12 +55,13 @@ public sealed class VisualizerWindow : Form
     private long _lastZOrderMs;
     private bool _shown;
 
-    // Off-screen 32bpp premultiplied canvas handed straight to UpdateLayeredWindow
-    private IntPtr _memDc;
-    private IntPtr _dib;
-    private IntPtr _oldBitmap;
-    private Bitmap? _canvas;
-    private Size _canvasSize;
+    private readonly LayeredCanvas _canvas = new();
+    private readonly ScreenBurstWindow _burst = new();
+    private bool _burstAllowed;
+    private long _lastHitId;
+    private long _lastBurstMs = -60_000;
+    private float _kick;
+    private string? _lastBurstStyle;
 
     private sealed class Ripple
     {
@@ -101,8 +103,9 @@ public sealed class VisualizerWindow : Form
         }
     }
 
-    public void ApplySettings(VisualizerSettings settings, string accentHex)
+    public void ApplySettings(VisualizerSettings settings, string accentHex, bool reducedMotion)
     {
+        _burstAllowed = settings.Burst.Enabled && !reducedMotion;
         var cycleChanged = settings.Cycle != _settings.Cycle || settings.Template != _settings.Template;
         _settings = settings;
         if (cycleChanged)
@@ -135,6 +138,7 @@ public sealed class VisualizerWindow : Form
         else
         {
             _timer.Stop();
+            _burst.Stop();
             HideNow();
         }
     }
@@ -179,6 +183,8 @@ public sealed class VisualizerWindow : Form
         var hasIsland = _notch.TryGetIslandGeometry(out var island);
         var allowed = hasIsland && _notch.VisualizerAllowed;
 
+        TickBurst(now, dt, allowed, island);
+
         // Fade in when there's sound, out when it stops (or the island opens / hides)
         var target = allowed && frame.Level > 0.015f ? 1f : 0f;
         _fade += (target - _fade) * Math.Min(1f, dt * (target > _fade ? 6f : 3f));
@@ -196,10 +202,9 @@ public sealed class VisualizerWindow : Form
         var mx = (int)(170 * dpi);
         var my = (int)(96 * dpi);
         var bounds = Rectangle.Inflate(island.Row, mx, my);
-        EnsureCanvas(bounds.Size);
-        if (_canvas is null) return;
+        if (!_canvas.Ensure(bounds.Size) || _canvas.Bitmap is not { } bitmap) return;
 
-        using (var g = Graphics.FromImage(_canvas))
+        using (var g = Graphics.FromImage(bitmap))
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.CompositingMode = CompositingMode.SourceCopy;
@@ -231,10 +236,10 @@ public sealed class VisualizerWindow : Form
 
             // Ease in with a small spring overshoot: the new effect gathers in from slightly inside the island
             var fadeIn = EaseInOut(Math.Clamp((t - 0.15f) / 0.85f, 0f, 1f));
-            DrawTemplateScaled(_activeTemplate, ctx with { Strength = ctx.Strength * fadeIn }, t >= 1f ? 1f : Spring(t));
+            DrawTemplateScaled(_activeTemplate, ctx with { Strength = ctx.Strength * fadeIn }, (t >= 1f ? 1f : Spring(t)) * (1f + 0.12f * _kick));
         }
 
-        Present(bounds);
+        _canvas.Present(Handle, bounds, 255);
         if (!_shown || now - _lastZOrderMs > 500)
         {
             // Directly behind the island, above everything else
@@ -246,6 +251,39 @@ public sealed class VisualizerWindow : Form
             _ = ShowWindow(Handle, SW_SHOWNA);
             _shown = true;
         }
+    }
+
+    /// <summary>Heavy hits reach out over the whole screen, and the effect around the island jumps with them.</summary>
+    private void TickBurst(long now, float dt, bool allowed, NotchForm.IslandGeometry island)
+    {
+        _kick *= MathF.Exp(-dt * 5f);
+        _burst.Tick(now);
+        var hit = _audio.LastHit;
+        if (hit is null || hit.Id == _lastHitId) return;
+        _lastHitId = hit.Id;
+        if (_burstAllowed && allowed && !_burst.IsPlaying && BurstPolicy.ShouldBurst(_settings.Burst.Frequency, hit, now - _lastBurstMs)) PlayBurst(now, island);
+    }
+
+    /// <summary>Show the burst once now (the Settings preview button).</summary>
+    public void PreviewBurst()
+    {
+        if (_settings.Template != "off" && _notch.TryGetIslandGeometry(out var island)) PlayBurst(Environment.TickCount64, island);
+    }
+
+    private void PlayBurst(long now, NotchForm.IslandGeometry island)
+    {
+        _lastBurstMs = now;
+        _kick = 1f;
+        var dpi = _notch.DeviceDpi > 0 ? _notch.DeviceDpi / 96f : 1f;
+        _lastBurstStyle = ScreenBurstWindow.PickStyle(_settings.Burst.Style, _lastBurstStyle, _rng);
+        _burst.Play(_lastBurstStyle, island.Pill, Accent(1f, 0.2f), IntensityFactor, dpi, _audio.Latest.Bands, now, _notch.Handle);
+    }
+
+    /// <summary>Spend frames where power is free, save them where it is not.</summary>
+    public void SetFrameRate(bool onBattery, bool saveBattery, bool smooth)
+    {
+        var interval = onBattery ? (saveBattery ? BatteryFrameMs : FrameMs) : smooth ? SmoothFrameMs : FrameMs;
+        if (_timer.Interval != interval) _timer.Interval = interval;
     }
 
     private static float EaseInOut(float x) => x * x * (3f - 2f * x);
@@ -511,54 +549,6 @@ public sealed class VisualizerWindow : Form
         }
     }
 
-    private void EnsureCanvas(Size size)
-    {
-        if (_canvas is not null && size == _canvasSize) return;
-        FreeCanvas();
-        if (size.Width <= 0 || size.Height <= 0) return;
-
-        var screenDc = GetDC(IntPtr.Zero);
-        try
-        {
-            _memDc = CreateCompatibleDC(screenDc);
-            var info = new BITMAPINFO
-            {
-                biSize = Marshal.SizeOf<BITMAPINFO>(),
-                biWidth = size.Width,
-                biHeight = -size.Height, // top-down
-                biPlanes = 1,
-                biBitCount = 32,
-            };
-            _dib = CreateDIBSection(screenDc, ref info, 0, out var bits, IntPtr.Zero, 0);
-            if (_dib == IntPtr.Zero) { FreeCanvas(); return; }
-            _oldBitmap = SelectObject(_memDc, _dib);
-            _canvas = new Bitmap(size.Width, size.Height, size.Width * 4, PixelFormat.Format32bppPArgb, bits);
-            _canvasSize = size;
-        }
-        finally
-        {
-            _ = ReleaseDC(IntPtr.Zero, screenDc);
-        }
-    }
-
-    private void Present(Rectangle bounds)
-    {
-        if (_memDc == IntPtr.Zero) return;
-        var screenDc = GetDC(IntPtr.Zero);
-        try
-        {
-            var dst = new POINT { X = bounds.X, Y = bounds.Y };
-            var size = new SIZE { CX = bounds.Width, CY = bounds.Height };
-            var src = new POINT();
-            var blend = new BLENDFUNCTION { BlendOp = 0, BlendFlags = 0, SourceConstantAlpha = 255, AlphaFormat = 1 };
-            _ = UpdateLayeredWindow(Handle, screenDc, ref dst, ref size, _memDc, ref src, 0, ref blend, ULW_ALPHA);
-        }
-        finally
-        {
-            _ = ReleaseDC(IntPtr.Zero, screenDc);
-        }
-    }
-
     private void HideNow()
     {
         if (!_shown || !IsHandleCreated) return;
@@ -566,71 +556,23 @@ public sealed class VisualizerWindow : Form
         _shown = false;
     }
 
-    private void FreeCanvas()
-    {
-        _canvas?.Dispose();
-        _canvas = null;
-        if (_memDc != IntPtr.Zero)
-        {
-            if (_oldBitmap != IntPtr.Zero) _ = SelectObject(_memDc, _oldBitmap);
-            _ = DeleteDC(_memDc);
-        }
-        if (_dib != IntPtr.Zero) _ = DeleteObject(_dib);
-        _memDc = _dib = _oldBitmap = IntPtr.Zero;
-        _canvasSize = Size.Empty;
-    }
-
     protected override void Dispose(bool disposing)
     {
         if (disposing)
         {
             _timer.Dispose();
+            _burst.Dispose();
         }
-        FreeCanvas();
+        _canvas.Free();
         base.Dispose(disposing);
     }
 
-    private const int ULW_ALPHA = 2;
     private const int SW_HIDE = 0;
     private const int SW_SHOWNA = 8;
     private const uint SWP_NOSIZE = 0x0001;
     private const uint SWP_NOMOVE = 0x0002;
     private const uint SWP_NOACTIVATE = 0x0010;
 
-    [StructLayout(LayoutKind.Sequential)]
-    private struct POINT { public int X; public int Y; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct SIZE { public int CX; public int CY; }
-
-    [StructLayout(LayoutKind.Sequential, Pack = 1)]
-    private struct BLENDFUNCTION { public byte BlendOp; public byte BlendFlags; public byte SourceConstantAlpha; public byte AlphaFormat; }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct BITMAPINFO
-    {
-        public int biSize;
-        public int biWidth;
-        public int biHeight;
-        public short biPlanes;
-        public short biBitCount;
-        public int biCompression;
-        public int biSizeImage;
-        public int biXPelsPerMeter;
-        public int biYPelsPerMeter;
-        public int biClrUsed;
-        public int biClrImportant;
-        public int bmiColors;
-    }
-
-    [DllImport("user32.dll")] private static extern IntPtr GetDC(IntPtr hWnd);
-    [DllImport("user32.dll")] private static extern int ReleaseDC(IntPtr hWnd, IntPtr hDC);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateCompatibleDC(IntPtr hdc);
-    [DllImport("gdi32.dll")] private static extern bool DeleteDC(IntPtr hdc);
-    [DllImport("gdi32.dll")] private static extern IntPtr SelectObject(IntPtr hdc, IntPtr h);
-    [DllImport("gdi32.dll")] private static extern bool DeleteObject(IntPtr ho);
-    [DllImport("gdi32.dll")] private static extern IntPtr CreateDIBSection(IntPtr hdc, ref BITMAPINFO pbmi, uint usage, out IntPtr ppvBits, IntPtr hSection, uint offset);
-    [DllImport("user32.dll")] private static extern bool UpdateLayeredWindow(IntPtr hwnd, IntPtr hdcDst, ref POINT pptDst, ref SIZE psize, IntPtr hdcSrc, ref POINT pptSrc, int crKey, ref BLENDFUNCTION pblend, int dwFlags);
     [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
     [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
 }

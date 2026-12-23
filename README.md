@@ -98,3 +98,8 @@ powershell -ExecutionPolicy Bypass -File scripts\build.ps1
 - **External Monitor Brightness:** Desktop monitors connected via HDMI/DisplayPort without WMI `WmiMonitorBrightness` support display `"External display brightness unavailable"` gracefully instead of DDC/CI control.
 - **Windows 10 Mica:** Windows 10 does not expose Windows 11 `DWMWA_SYSTEMBACKDROP_TYPE` Mica; Settings automatically degrades to Windows 10 Acrylic/solid backdrop.
 - **Unsigned Binaries & Smart App Control:** Distributing broadly on Windows 11 systems with Smart App Control enforced requires signing `GlassNotch-Portable.exe` and `GlassNotch-Setup.exe` via `scripts\sign.ps1`.
+
+---
+
+## License
+[MIT](LICENSE)

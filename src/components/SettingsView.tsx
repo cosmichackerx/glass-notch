@@ -111,9 +111,9 @@ import {
   IdleReadoutsSection,
   LiveInfoSection,
   MediaExtrasSection,
-  QuickLaunchSection,
 } from "./StudioSettingsSections";
 import { DisplayTuningSection } from "./DisplayTuningSection";
+import { QuickLaunchSection } from "./QuickLaunchSection";
 
 interface SettingsViewProps {
   settings: NotchSettings;

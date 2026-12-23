@@ -142,7 +142,7 @@ public sealed partial class SettingsService
             IdleWidgets = NormalizeIdleWidgets(input.IdleWidgets),
             LiveInfo = NormalizeLiveInfo(input.LiveInfo),
             QuickLaunch = (input.QuickLaunch ?? new NotchSettings().QuickLaunch)
-                .Where(QuickLaunchService.IsKnown).Distinct().Take(8).ToArray(),
+                .Select(QuickLaunchService.NormalizeId).OfType<string>().Distinct().Take(8).ToArray(),
             MediaExtras = input.MediaExtras ?? new MediaExtras(),
             DynamicColor = input.DynamicColor is { } dc
                 ? dc with { Mode = dc.Mode is "timed" or "song" or "beat" ? dc.Mode : "timed", IntervalSec = Math.Clamp(dc.IntervalSec, 10, 3600) }

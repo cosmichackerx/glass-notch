@@ -8,7 +8,9 @@ import { GlassSurface } from './GlassSurface';
 import { IdleWidgetTicker, availableIdleWidgets, formatRate } from './IdleWidgetTicker';
 import { NotchOrchestrator } from './NotchOrchestrator';
 import { PrivacyMarks } from './IdlePillContent';
-import { GlassStudioSection, QuickLaunchSection } from './StudioSettingsSections';
+import { GlassStudioSection } from './StudioSettingsSections';
+import { QuickLaunchSection } from './QuickLaunchSection';
+import { updateAppList } from '../utils/appList';
 
 const sentTypes = (dispatch: ReturnType<typeof vi.fn>) =>
   dispatch.mock.calls.map(([cmd]) => (cmd as HostCommand).type);
@@ -18,7 +20,7 @@ describe('glass studio, readouts and live info', () => {
     const s = normalizeSettings({
       glass: { ...DEFAULT_SETTINGS.glass, rim: 'neon' as never, glassOpacity: 10, idleWidthAdjust: 500 },
       idleWidgets: { enabled: true, items: ['clock', 'weather' as never, 'clock'], rotateSec: 1, pinned: 'date' },
-      quickLaunch: ['calculator', 'cmd.exe' as never, 'calculator'],
+      quickLaunch: ['calc!App', '', 7 as never, 'calc!App'],
     });
     expect(s.glass.rim).toBe('accent');
     expect(s.glass.glassOpacity).toBe(60);
@@ -26,7 +28,7 @@ describe('glass studio, readouts and live info', () => {
     expect(s.idleWidgets.items).toEqual(['clock']);
     expect(s.idleWidgets.rotateSec).toBe(3);
     expect(s.idleWidgets.pinned).toBe('none'); // pinned must be one of the items
-    expect(s.quickLaunch).toEqual(['calculator']);
+    expect(s.quickLaunch).toEqual(['calc!App']);
   });
 
   it('applies resting size and open-panel corner tuning to the geometry', () => {
@@ -123,7 +125,7 @@ describe('glass studio, readouts and live info', () => {
       <NotchOrchestrator snapshot={snap} isNativeHost forcedMode="expanded" forcedTab="launch" activeAlert={null} onDispatchCommand={dispatch} />
     );
     fireEvent.click(screen.getByRole('button', { name: 'Open Calculator' }));
-    expect(dispatch).toHaveBeenCalledWith({ type: 'app:launch', app: 'calculator' });
+    expect(dispatch).toHaveBeenCalledWith({ type: 'app:launch', app: 'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App' });
   });
 
   it('changes rim light and pinned apps from Settings', () => {
@@ -139,7 +141,16 @@ describe('glass studio, readouts and live info', () => {
     expect((onChange.mock.lastCall?.[0] as { glass: { rim: string } }).glass.rim).toBe('ember');
     fireEvent.click(screen.getByRole('radio', { name: 'Bouncy' }));
     expect((onChange.mock.lastCall?.[0] as { glass: { expandFeel: string } }).glass.expandFeel).toBe('bouncy');
-    fireEvent.click(screen.getByRole('button', { name: 'Pin Notepad' }));
-    expect(onChange).toHaveBeenLastCalledWith({ quickLaunch: [...settings.quickLaunch, 'notepad'] });
+    act(() => {
+      updateAppList({ installed: [{ id: 'paint!App', name: 'Paint', icon: '' }, { id: 'vs.code', name: 'Visual Studio Code', icon: '' }] });
+    });
+    expect(screen.getByRole('status')).toHaveTextContent('2 apps found on this PC');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search installed apps' }), { target: { value: 'code vis' } });
+    expect(screen.queryByRole('button', { name: 'Add Paint' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add Visual Studio Code' }));
+    expect(onChange).toHaveBeenLastCalledWith({ quickLaunch: [...settings.quickLaunch, 'vs.code'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove Calculator' }));
+    expect(onChange).toHaveBeenLastCalledWith({ quickLaunch: settings.quickLaunch.filter((id) => !id.includes('Calculator')) });
+    expect(screen.getByRole('button', { name: 'Rescan' })).toBeEnabled();
   });
 });

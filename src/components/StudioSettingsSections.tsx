@@ -1,4 +1,4 @@
-import { Check, LayoutGrid, Music4, Radar, Rocket, Sparkle } from 'lucide-react';
+import { Check, LayoutGrid, Music4, Radar, Sparkle } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type {
   ExpandFeel,
@@ -9,11 +9,9 @@ import type {
   LiveInfoSettings,
   MediaExtras,
   NotchSettings,
-  QuickLaunchId,
 } from '../types/ipc';
-import { IDLE_WIDGET_OPTIONS, QUICK_LAUNCH_OPTIONS, RIM_LIGHT_OPTIONS } from '../utils/settings';
+import { IDLE_WIDGET_OPTIONS, RIM_LIGHT_OPTIONS } from '../utils/settings';
 import { rimGradient } from './GlassSurface';
-import { QUICK_LAUNCH_ICONS } from './QuickLaunchGrid';
 import { ChangeScheduleSelect, describeSchedule } from './ChangeScheduleSelect';
 
 export interface SwitchProps {
@@ -386,34 +384,6 @@ export function LiveInfoSection({ settings, isDark, cardClass, onChange, renderS
         isDark={isDark}
         onChange={(v) => set({ hourlyChime: v })}
       />
-    </section>
-  );
-}
-
-/** Apps pinned to the island's Apps tab. */
-export function QuickLaunchSection({ settings, isDark, cardClass, onChange }: Omit<SectionsProps, 'renderSwitch'>) {
-  const accent = settings.accentColor;
-  const muted = isDark ? 'text-slate-400' : 'text-slate-600';
-  const toggle = (id: QuickLaunchId) => {
-    const has = settings.quickLaunch.includes(id);
-    if (!has && settings.quickLaunch.length >= 8) return;
-    onChange({ quickLaunch: has ? settings.quickLaunch.filter((x) => x !== id) : [...settings.quickLaunch, id] });
-  };
-
-  return (
-    <section aria-labelledby="section-quick-launch" className={`rounded-2xl p-4 ${cardClass}`}>
-      <SectionTitle id="section-quick-launch" icon={<Rocket className="h-3.5 w-3.5" />} title="Quick Launch" hint={`Pinned apps on the island's Apps tab · ${settings.quickLaunch.length}/8`} accent={accent} muted={muted} />
-      <div className="flex flex-wrap gap-1.5">
-        {QUICK_LAUNCH_OPTIONS.map((opt) => {
-          const { icon: Icon, hue } = QUICK_LAUNCH_ICONS[opt.id];
-          return (
-            <Chip key={opt.id} active={settings.quickLaunch.includes(opt.id)} accent={accent} isDark={isDark} label={`Pin ${opt.label}`} onClick={() => toggle(opt.id)}>
-              <Icon className="h-3.5 w-3.5" style={{ color: hue }} />
-              {opt.label}
-            </Chip>
-          );
-        })}
-      </div>
     </section>
   );
 }

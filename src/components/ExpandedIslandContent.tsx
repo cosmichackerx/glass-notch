@@ -29,7 +29,6 @@ import type {
   ExpandedTab,
   MediaState,
   NotchSettings,
-  QuickLaunchId,
   SystemTelemetry,
 } from '../types/ipc';
 import { formatClock, formatDateBadge, formatDuration } from '../utils/formatters';
@@ -64,7 +63,7 @@ interface ExpandedIslandContentProps {
   onClearClipboard: () => void;
   onSnipScreen: () => void;
   onScratchpadChange: (text: string) => void;
-  onLaunchApp?: (app: QuickLaunchId) => void;
+  onLaunchApp?: (app: string) => void;
 }
 
 export function ExpandedIslandContent({

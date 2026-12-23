@@ -48,6 +48,9 @@ public sealed class NotchApplicationContext : ApplicationContext
     private string? _lastTrackKey;
     private readonly AdSkipService _adSkip = new();
     private readonly DisplayProfileService _display = new();
+    private IReadOnlyList<InstalledApp>? _installedApps;
+    private long _appsScannedMs;
+    private bool _scanningApps;
 
     private MediaState WithAdState(MediaState media) => media with { AdSkippable = media.HasMedia && _adSkip.Available };
     private bool _lastMicInUse;
@@ -234,6 +237,7 @@ public sealed class NotchApplicationContext : ApplicationContext
             {
                 case "ready":
                     Broadcast("state:snapshot", BuildSnapshot());
+                    _ = PublishPinnedAppsAsync();
                     BroadcastUiCommand("dock", _notchForm.GrowsUp);
                     break;
                 case "media:playPause":
@@ -338,8 +342,12 @@ public sealed class NotchApplicationContext : ApplicationContext
                 case "tools:snip":
                     LaunchScreenSnip();
                     break;
+                case "apps:scan":
+                    _ = ScanAppsAsync(doc.RootElement.TryGetProperty("force", out var forceProp) && forceProp.ValueKind == JsonValueKind.True);
+                    break;
                 case "app:launch":
-                    if (doc.RootElement.TryGetProperty("app", out var appProp) && appProp.GetString() is { } appId)
+                    // Only what the user pinned can be opened
+                    if (doc.RootElement.TryGetProperty("app", out var appProp) && appProp.GetString() is { } appId && _settings.QuickLaunch.Contains(appId))
                     {
                         _notchForm.BeginInvoke(() =>
                         {
@@ -463,8 +471,10 @@ public sealed class NotchApplicationContext : ApplicationContext
 
     private void ApplyNewSettings(NotchSettings updated)
     {
+        var pinsChanged = !updated.QuickLaunch.SequenceEqual(_settings.QuickLaunch);
         var startupChanged = updated.LaunchAtStartup != _settings.LaunchAtStartup;
         _settings = updated;
+        if (pinsChanged) _ = PublishPinnedAppsAsync();
 
         if (startupChanged)
         {
@@ -876,6 +886,53 @@ public sealed class NotchApplicationContext : ApplicationContext
     };
 
     private void PushAlert(LiveAlert alert) => Broadcast("alert:push", alert);
+
+    /// <summary>Send the installed apps to Settings: right away when known, and again after a fresh look.</summary>
+    private async Task ScanAppsAsync(bool force)
+    {
+        const int FreshMs = 120_000;
+        var fresh = _installedApps is not null && Environment.TickCount64 - _appsScannedMs < FreshMs;
+        if (_scanningApps || (fresh && !force))
+        {
+            Broadcast("apps:list", new { apps = _installedApps, scanning = _scanningApps, failed = false });
+            return;
+        }
+        _scanningApps = true;
+        if (_installedApps is not null) Broadcast("apps:list", new { apps = _installedApps, scanning = true, failed = false });
+        var failed = false;
+        try
+        {
+            var known = _installedApps?.ToDictionary(a => a.Id, a => a.Icon) ?? [];
+            _installedApps = await QuickLaunchService.ScanAsync(names =>
+            {
+                var early = names.Select(a => a with { Icon = known.GetValueOrDefault(a.Id, string.Empty) }).ToArray();
+                _notchForm.BeginInvoke(() =>
+                {
+                    if (_scanningApps) Broadcast("apps:list", new { apps = early, scanning = true, failed = false });
+                });
+            });
+            _appsScannedMs = Environment.TickCount64;
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or InvalidCastException)
+        {
+            failed = true;
+        }
+        _scanningApps = false;
+        Broadcast("apps:list", new { apps = _installedApps, scanning = false, failed });
+        await PublishPinnedAppsAsync();
+    }
+
+    private async Task PublishPinnedAppsAsync()
+    {
+        try
+        {
+            Broadcast("apps:pinned", await QuickLaunchService.ResolveAsync(_settings.QuickLaunch));
+        }
+        catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or InvalidCastException)
+        {
+            // The island keeps the icons it already has
+        }
+    }
 
     private void BroadcastUiCommand(string action, bool? value = null)
     {

@@ -85,16 +85,12 @@ export interface LiveInfoSettings {
   hourlyChime: HourlyChime;
 }
 
-export type QuickLaunchId =
-  | 'explorer'
-  | 'calculator'
-  | 'notepad'
-  | 'terminal'
-  | 'settings'
-  | 'taskmgr'
-  | 'paint'
-  | 'camera'
-  | 'spotify';
+/** An app installed on this PC; `icon` is an image data address, or empty. */
+export interface InstalledApp {
+  id: string;
+  name: string;
+  icon: string;
+}
 
 /** Accent colour that changes by itself: on a timer, with each song, or on the beat. */
 /** Adapts the look and the effort to the screen and the PC. */
@@ -215,7 +211,8 @@ export interface NotchSettings {
   glass: GlassTuning;
   idleWidgets: IdleWidgetSettings;
   liveInfo: LiveInfoSettings;
-  quickLaunch: QuickLaunchId[];
+  /** Pinned apps, by their id in the Windows list of installed apps. */
+  quickLaunch: string[];
   mediaExtras: MediaExtras;
   dynamicColor: DynamicColorSettings;
   displayTuning: DisplayTuningSettings;
@@ -344,7 +341,8 @@ export type HostCommand =
   | { type: 'ready' }
   | { type: 'charging:preview' }
   | { type: 'visualizer:previewBurst' }
-  | { type: 'app:launch'; app: QuickLaunchId }
+  | { type: 'app:launch'; app: string }
+  | { type: 'apps:scan'; force: boolean }
   | { type: 'media:skipAd' }
   /** Move the island by logical pixels (joystick); done = the stick was let go, so save the spot. */
   | { type: 'island:nudge'; dx: number; dy: number; done: boolean }
@@ -388,4 +386,6 @@ export type HostEvent =
   | { type: 'clipboard:update'; payload: ClipboardItem[] }
   | { type: 'alert:push'; payload: LiveAlert }
   | { type: 'audio:beat'; payload: null }
+  | { type: 'apps:pinned'; payload: InstalledApp[] }
+  | { type: 'apps:list'; payload: { apps: InstalledApp[] | null; scanning: boolean; failed: boolean } }
   | { type: 'ui:command'; payload: { action: 'toggleExpand' | 'collapse' | 'paused' | 'dragEnd' | 'dock'; value?: boolean } };

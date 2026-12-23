@@ -10,6 +10,7 @@ import {
   sendHostCommand,
   subscribeHostEvents,
 } from './bridge/nativeBridge';
+import { updateAppList } from './utils/appList';
 import { DEFAULT_SETTINGS, normalizeSettings } from './utils/settings';
 import { resolveEffectiveTheme } from './utils/formatters';
 import { NotchOrchestrator } from './components/NotchOrchestrator';
@@ -61,6 +62,12 @@ export function App() {
           break;
         case 'alert:push':
           pushAlert(event.payload);
+          break;
+        case 'apps:pinned':
+          updateAppList({ pinned: event.payload });
+          break;
+        case 'apps:list':
+          updateAppList({ installed: event.payload.apps, scanning: event.payload.scanning, failed: event.payload.failed });
           break;
         case 'audio:beat':
           window.dispatchEvent(new Event(BEAT_EVENT));

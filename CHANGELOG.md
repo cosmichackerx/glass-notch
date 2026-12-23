@@ -2,6 +2,11 @@
 
 All notable changes to **Glass Notch** are documented in this file.
 
+## [Unreleased]
+
+### Changed
+- **Quick launch** lists the apps really installed on the PC, with their own icons, instead of a fixed set. Settings has search, add, remove and **Rescan**; earlier pins carry over.
+
 ## [1.1.0] — 2026-12-24
 
 ### Added

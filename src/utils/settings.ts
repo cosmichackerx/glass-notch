@@ -4,7 +4,6 @@ import type {
   HourlyChime,
   IdleWidgetId,
   IslandShape,
-  QuickLaunchId,
   RimLight,
   NotchSettings,
   ResolvedThemeId,
@@ -149,7 +148,12 @@ export const DEFAULT_SETTINGS: NotchSettings = {
     privacyAlerts: true,
     hourlyChime: 'glow',
   },
-  quickLaunch: ['explorer', 'calculator', 'terminal', 'settings'],
+  quickLaunch: [
+    'Microsoft.Windows.Explorer',
+    'Microsoft.WindowsCalculator_8wekyb3d8bbwe!App',
+    'Microsoft.WindowsTerminal_8wekyb3d8bbwe!App',
+    'windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel',
+  ],
   mediaExtras: {
     swipeToSkip: true,
     peekControls: true,
@@ -193,27 +197,9 @@ export const IDLE_WIDGET_OPTIONS: readonly IdleWidgetOption[] = [
   { id: 'system', label: 'CPU & RAM' },
 ] as const;
 
-export interface QuickLaunchOption {
-  id: QuickLaunchId;
-  label: string;
-}
-
-/** The fixed set the host knows how to open; nothing else can be launched from the island. */
-export const QUICK_LAUNCH_OPTIONS: readonly QuickLaunchOption[] = [
-  { id: 'explorer', label: 'Files' },
-  { id: 'calculator', label: 'Calculator' },
-  { id: 'notepad', label: 'Notepad' },
-  { id: 'terminal', label: 'Terminal' },
-  { id: 'settings', label: 'Settings' },
-  { id: 'taskmgr', label: 'Task Manager' },
-  { id: 'paint', label: 'Paint' },
-  { id: 'camera', label: 'Camera' },
-  { id: 'spotify', label: 'Spotify' },
-] as const;
-
 const VALID_RIMS: readonly RimLight[] = RIM_LIGHT_OPTIONS.map((o) => o.id);
 const VALID_IDLE_WIDGETS: readonly IdleWidgetId[] = IDLE_WIDGET_OPTIONS.map((o) => o.id);
-const VALID_QUICK_LAUNCH: readonly QuickLaunchId[] = QUICK_LAUNCH_OPTIONS.map((o) => o.id);
+export const MAX_PINNED_APPS = 8;
 
 function cloneDefaults(): NotchSettings {
   return {
@@ -400,8 +386,8 @@ export function normalizeSettings(input: Partial<NotchSettings> | null | undefin
         : DEFAULT_SETTINGS.liveInfo.hourlyChime,
     },
     quickLaunch: (Array.isArray(input.quickLaunch) ? input.quickLaunch : DEFAULT_SETTINGS.quickLaunch)
-      .filter((id, i, all) => VALID_QUICK_LAUNCH.includes(id) && all.indexOf(id) === i)
-      .slice(0, 8),
+      .filter((id, i, all) => typeof id === 'string' && id.trim() !== '' && all.indexOf(id) === i)
+      .slice(0, MAX_PINNED_APPS),
     mediaExtras: {
       swipeToSkip: input.mediaExtras?.swipeToSkip ?? DEFAULT_SETTINGS.mediaExtras.swipeToSkip,
       peekControls: input.mediaExtras?.peekControls ?? DEFAULT_SETTINGS.mediaExtras.peekControls,

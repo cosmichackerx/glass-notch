@@ -145,6 +145,9 @@ public sealed record DisplayProfile
     public double SizeInches { get; init; }
 }
 
+/// <summary>An app installed on this PC; the icon is a PNG data address, empty when it has none.</summary>
+public sealed record InstalledApp(string Id, string Name, string Icon);
+
 public sealed record NotchSettings
 {
     public int Version { get; init; } = 3;
@@ -174,8 +177,14 @@ public sealed record NotchSettings
     public GlassTuning Glass { get; init; } = new();
     public IdleWidgetSettings IdleWidgets { get; init; } = new();
     public LiveInfoSettings LiveInfo { get; init; } = new();
-    /// <summary>Pinned app ids from a fixed catalog (see QuickLaunchService).</summary>
-    public IReadOnlyList<string> QuickLaunch { get; init; } = ["explorer", "calculator", "terminal", "settings"];
+    /// <summary>Pinned apps, by their id in the Windows list of installed apps (see QuickLaunchService).</summary>
+    public IReadOnlyList<string> QuickLaunch { get; init; } =
+    [
+        "Microsoft.Windows.Explorer",
+        "Microsoft.WindowsCalculator_8wekyb3d8bbwe!App",
+        "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App",
+        "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel",
+    ];
     public MediaExtras MediaExtras { get; init; } = new();
     public DynamicColorSettings DynamicColor { get; init; } = new();
     public DisplayTuningSettings DisplayTuning { get; init; } = new();

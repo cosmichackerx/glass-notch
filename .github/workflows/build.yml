@@ -50,7 +50,16 @@ jobs:
           npm run test:run; exit $LASTEXITCODE
 
       - name: Test the Windows host
-        run: dotnet test native\GlassNotch.Tests\GlassNotch.Tests.csproj --nologo
+        shell: pwsh
+        run: |
+          dotnet test native\GlassNotch.Tests\GlassNotch.Tests.csproj --nologo | Tee-Object -Variable log
+          $code = $LASTEXITCODE
+          # Show what failed on the run's own page, not only in the log
+          if ($code) {
+            $failed = $log | Select-String '^\s+Failed |error |Assert|Expected:|Actual:|Exception' | Select-Object -Unique -First 25
+            Write-Output "::error title=Host tests::$($failed -join '%0A')"
+          }
+          exit $code
 
       - name: Find or install NSIS
         shell: pwsh

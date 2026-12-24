@@ -1,14 +1,16 @@
-# Glass Notch
+# Glass Notch: a Dynamic Island for Windows that dances to your music
 
 [![Build](https://github.com/cosmichackerx/glass-notch/actions/workflows/build.yml/badge.svg)](https://github.com/cosmichackerx/glass-notch/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/cosmichackerx/glass-notch)](https://github.com/cosmichackerx/glass-notch/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A floating glass island for **Windows 10 and 11**. It rests at the edge of your screen, opens when you hover or click, and dances to your music. It never takes keyboard focus, and clicks beside it go straight through to your apps.
+A free, open-source **Dynamic Island for Windows 11 and Windows 10**, with a live **music visualizer**, media controls, an app launcher and clipboard history. It rests at the edge of your screen, opens when you hover or click, and dances to your music. It never takes keyboard focus, and clicks beside it go straight through to your apps.
 
-![The island at rest while the Skyline burst answers a heavy beat](docs/images/hero.jpg)
+![Animation: heavy beats send Skyline, Screen wave, Echo rings and Light sweep across a Windows desktop](docs/images/demo.gif)
 
 **[Download the latest version](https://github.com/cosmichackerx/glass-notch/releases/latest)** · [What it does](#what-it-does) · [Pictures](#pictures) · [How it works](#how-it-works) · [Build it yourself](#build-it-yourself)
+
+If you like it, a star helps other people find it. Questions and ideas are welcome in [Discussions](https://github.com/cosmichackerx/glass-notch/discussions).
 
 ---
 
@@ -72,6 +74,8 @@ mindmap
 | ![Clipboard history panel](docs/images/clips.jpg) | ![Pinned apps panel](docs/images/apps.jpg) |
 
 ### Big-beat bursts
+
+![The Skyline burst hanging from the top of the screen](docs/images/hero.jpg)
 
 ![The six burst styles: Screen wave, Edge thump, Echo rings, Skyline, Light sweep and Spark shower](docs/images/bursts.jpg)
 
@@ -244,3 +248,5 @@ To make one: set the new version, add it to [CHANGELOG.md](CHANGELOG.md), then p
 ## License
 
 [MIT](LICENSE)
+
+Glass Notch is an independent project and is not affiliated with Apple. Dynamic Island is a trademark of Apple Inc.

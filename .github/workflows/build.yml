@@ -1,0 +1,116 @@
+name: Build
+
+# Every push and pull request is tested and built.
+# Pushing a tag such as v1.2.0 also publishes a release with both exe files.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Check that the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag $env:GITHUB_REF_NAME does not match version $version" }
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Check the interface
+        shell: pwsh
+        run: |
+          npm run typecheck; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run lint; if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm run test:run; exit $LASTEXITCODE
+
+      - name: Test the Windows host
+        run: dotnet test native\GlassNotch.Tests\GlassNotch.Tests.csproj --nologo
+
+      - name: Find or install NSIS
+        shell: pwsh
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS"
+          if (-not (Test-Path "$nsis\makensis.exe")) { choco install nsis -y --no-progress }
+          if (-not (Test-Path "$nsis\makensis.exe")) { throw 'NSIS is missing' }
+          $nsis >> $env:GITHUB_PATH
+
+      - name: Build the portable app and the installer
+        shell: pwsh
+        run: ./scripts/build.ps1
+
+      - name: Write checksums
+        shell: pwsh
+        run: |
+          $lines = foreach ($name in 'GlassNotch-Portable.exe', 'GlassNotch-Setup.exe') {
+            "$((Get-FileHash "dist\$name" -ErrorAction Stop).Hash.ToLower())  $name"
+          }
+          $lines | Set-Content dist\SHA256SUMS.txt
+          $lines
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: glass-notch
+          if-no-files-found: error
+          path: |
+            dist/GlassNotch-Portable.exe
+            dist/GlassNotch-Setup.exe
+            dist/SHA256SUMS.txt
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: glass-notch
+          path: files
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd files && sha256sum --check SHA256SUMS.txt)
+          version="${GITHUB_REF_NAME#v}"
+          {
+            echo "**GlassNotch-Setup.exe** installs the app. **GlassNotch-Portable.exe** runs without installing."
+            echo
+            echo "> These files are not code-signed yet, so Windows may show an \"unknown publisher\" warning."
+            echo
+            awk -v v="[$version]" '/^## /{on=index($0, v)>0; next} on' CHANGELOG.md
+            echo '### SHA-256'
+            echo '```'
+            cat files/SHA256SUMS.txt
+            echo '```'
+          } > notes.md
+          gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "Glass Notch $version" --notes-file notes.md

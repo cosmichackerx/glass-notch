@@ -73,9 +73,9 @@ const SAMPLE_ARTWORK_SVG = encodeURIComponent(`
 export const SAMPLE_MEDIA: MediaState = {
   hasMedia: true,
   isPlaying: true,
-  title: 'Midnight City (Glass Mix)',
-  artist: 'M83 · Hurry Up, We’re Dreaming',
-  album: 'Hurry Up, We’re Dreaming',
+  title: 'Glass Horizon (Slow Mix)',
+  artist: 'Nova Lane · Night Drive',
+  album: 'Night Drive',
   sourceApp: 'Spotify',
   artworkDataUrl: `data:image/svg+xml;utf8,${SAMPLE_ARTWORK_SVG}`,
   positionSec: 94,
@@ -132,8 +132,8 @@ export const INITIAL_PREVIEW_TELEMETRY: SystemTelemetry = {
 export const SAMPLE_CLIPBOARD_ITEMS: ClipboardItem[] = [
   {
     id: 'clip-1',
-    text: 'https://github.com/glass-notch/releases/v1.1.0',
-    preview: 'https://github.com/glass-notch/releases/v1.1.0',
+    text: 'https://github.com/cosmichackerx/glass-notch',
+    preview: 'https://github.com/cosmichackerx/glass-notch',
     copiedAt: Date.now() - 60_000,
   },
   {
@@ -152,7 +152,7 @@ export function createInitialPreviewSnapshot(): AppSnapshot {
     clipboardItems: [...SAMPLE_CLIPBOARD_ITEMS],
     isPaused: false,
     configDir: '%APPDATA%\\GlassNotch',
-    appVersion: '1.1.0',
+    appVersion: '1.2.0',
   };
 }
 
@@ -175,7 +175,7 @@ export function createInitialNativeSnapshot(): AppSnapshot {
     clipboardItems: [],
     isPaused: false,
     configDir: '%APPDATA%\\GlassNotch',
-    appVersion: '1.1.0',
+    appVersion: '1.2.0',
   };
 }
 

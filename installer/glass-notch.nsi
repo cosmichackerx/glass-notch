@@ -2,7 +2,7 @@
 
 !define APP_NAME "Glass Notch"
 !define APP_EXE "GlassNotch.exe"
-!define APP_VERSION "1.1.0"
+!define APP_VERSION "1.2.0"
 !define APP_PUBLISHER "Glass Notch"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\GlassNotch"
 

@@ -1,4 +1,4 @@
-# Product Specification — Glass Notch v1.1.0
+# Product Specification — Glass Notch v1.2.0
 
 ## 1. Overview
 **Glass Notch** is a lightweight Windows 10/11 desktop utility that places a floating, frosted-glass "Dynamic Island" pill at the top-center of the primary (or selected) monitor. It stays minimal and unobtrusive while idle, responds with fluid 60fps spring animations on hover/click or live system events, provides instant media & utility controls without stealing focus, and auto-hides whenever a fullscreen app or game is active.

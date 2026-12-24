@@ -3,7 +3,7 @@ import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
 
 export default tseslint.config(
-  { ignores: ['dist-ui', 'dist', 'node_modules', 'native', 'coverage', '*.config.js', '.tools', '.nuget'] },
+  { ignores: ['dist-ui', 'dist', 'node_modules', 'native', 'coverage', '*.config.js', '.tools', '.nuget', '.dotnet'] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked.map((cfg) => ({
     ...cfg,

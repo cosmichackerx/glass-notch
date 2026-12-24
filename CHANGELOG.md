@@ -2,10 +2,15 @@
 
 All notable changes to **Glass Notch** are documented in this file.
 
-## [Unreleased]
+## [1.2.0] — 2026-12-25
 
 ### Changed
-- **Quick launch** lists the apps really installed on the PC, with their own icons, instead of a fixed set. Settings has search, add, remove and **Rescan**; earlier pins carry over.
+- **Quick launch** lists the apps really installed on the PC, with their own icons, instead of a fixed set. Settings has search, add, remove and **Rescan**; earlier pins carry over. Icons are saved after the first scan, so later scans are quick.
+- **Skyline burst** hangs from the top edge of the screen instead of rising over the taskbar, and is shorter.
+- **README** with pictures, a mind map and flow charts.
+
+### Added
+- **Automatic releases:** GitHub Actions tests and builds every push, and publishes both exe files for each version tag.
 
 ## [1.1.0] — 2026-12-24
 

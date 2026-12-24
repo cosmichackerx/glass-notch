@@ -408,7 +408,7 @@ export const BURST_STYLE_OPTIONS: readonly { id: BurstStyle; label: string; desc
   { id: 'wave', label: 'Screen wave', description: 'A soft wave of light rolls out from the island' },
   { id: 'edges', label: 'Edge thump', description: 'The screen edges glow in two quick pulses' },
   { id: 'echo', label: 'Echo rings', description: 'Fine rings follow each other across the screen' },
-  { id: 'skyline', label: 'Skyline', description: 'The song\u2019s spectrum rises from the bottom of the screen' },
+  { id: 'skyline', label: 'Skyline', description: 'The song\u2019s spectrum hangs from the top edge of the screen' },
   { id: 'sweep', label: 'Light sweep', description: 'A slanted sheet of light glides across' },
   { id: 'sparks', label: 'Spark shower', description: 'Glowing sparks fly from the island over the whole screen' },
 ];

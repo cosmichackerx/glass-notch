@@ -49,9 +49,10 @@ public static class QuickLaunchService
 
     /// <summary>
     /// Every installed app with its icon, by name. Reading icons takes seconds, so <paramref name="namesFound"/>
-    /// gets the list without them first (on the scanning thread).
+    /// gets the list without them first (on the scanning thread), and <paramref name="savedIcon"/> can supply one.
     /// </summary>
-    public static Task<IReadOnlyList<InstalledApp>> ScanAsync(Action<IReadOnlyList<InstalledApp>>? namesFound = null) => RunSta<IReadOnlyList<InstalledApp>>(() =>
+    public static Task<IReadOnlyList<InstalledApp>> ScanAsync(
+        Action<IReadOnlyList<InstalledApp>>? namesFound = null, Func<string, string?>? savedIcon = null) => RunSta<IReadOnlyList<InstalledApp>>(() =>
     {
         var found = new Dictionary<string, (InstalledApp App, IShellItem Item)>(StringComparer.OrdinalIgnoreCase);
         if (Open(AppsFolder) is not { } folder) return [];
@@ -68,7 +69,7 @@ public static class QuickLaunchService
         namesFound?.Invoke(sorted.Select(a => a.App).ToArray());
         return sorted.Select(a =>
         {
-            var app = a.App with { Icon = Icon(a.Item) };
+            var app = a.App with { Icon = savedIcon?.Invoke(a.App.Id) ?? Icon(a.Item) };
             _ = Marshal.ReleaseComObject(a.Item);
             return app;
         }).ToArray();

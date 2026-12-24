@@ -882,7 +882,7 @@ public sealed class NotchApplicationContext : ApplicationContext
         ClipboardItems = _clipboardService.GetItems(),
         IsPaused = _isPaused,
         ConfigDir = _settingsService.ConfigDirectory,
-        AppVersion = "1.1.0",
+        AppVersion = "1.2.0",
     };
 
     private void PushAlert(LiveAlert alert) => Broadcast("alert:push", alert);
@@ -902,15 +902,19 @@ public sealed class NotchApplicationContext : ApplicationContext
         var failed = false;
         try
         {
-            var known = _installedApps?.ToDictionary(a => a.Id, a => a.Icon) ?? [];
+            var icons = new AppIconCache(_settingsService.ConfigDirectory);
+            await Task.Run(icons.Load);
+            var now = DateTimeOffset.UtcNow;
             _installedApps = await QuickLaunchService.ScanAsync(names =>
             {
-                var early = names.Select(a => a with { Icon = known.GetValueOrDefault(a.Id, string.Empty) }).ToArray();
+                var early = names.Select(a => a with { Icon = icons.Any(a.Id) }).ToArray();
                 _notchForm.BeginInvoke(() =>
                 {
                     if (_scanningApps) Broadcast("apps:list", new { apps = early, scanning = true, failed = false });
                 });
-            });
+            }, id => icons.Fresh(id, now));
+            var scanned = _installedApps;
+            await Task.Run(() => icons.Save(scanned, now));
             _appsScannedMs = Environment.TickCount64;
         }
         catch (Exception ex) when (ex is System.Runtime.InteropServices.ExternalException or InvalidCastException)

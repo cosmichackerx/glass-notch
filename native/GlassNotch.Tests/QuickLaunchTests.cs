@@ -20,6 +20,37 @@ public class QuickLaunchTests
     public void SkipsManualsLinksAndUninstallers(string id, string name, bool expected) => Assert.Equal(expected, QuickLaunchService.IsLaunchable(id, name));
 
     [Fact]
+    public void KeepsIconsForAWeekAndForgetsRemovedApps()
+    {
+        var dir = Directory.CreateTempSubdirectory("gn-icons").FullName;
+        try
+        {
+            const string Png = "data:image/png;base64,AAAA";
+            var start = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            var cache = new AppIconCache(dir);
+            cache.Load();
+            cache.Save([new("a", "A", Png), new("b", "B", Png), new("none", "None", "")], start);
+
+            cache = new AppIconCache(dir);
+            cache.Load();
+            Assert.Equal(Png, cache.Fresh("a", start.AddDays(6)));
+            Assert.Null(cache.Fresh("none", start));
+            cache.Save([new("a", "A", Png)], start.AddDays(6)); // reused, so its age keeps counting
+            Assert.Null(cache.Fresh("a", start.AddDays(8)));
+            Assert.Equal(Png, cache.Any("a"));
+            Assert.Equal(string.Empty, cache.Any("b"));
+
+            File.WriteAllText(Path.Combine(dir, "app-icons.json"), "{broken");
+            cache.Load();
+            Assert.Equal(string.Empty, cache.Any("a"));
+        }
+        finally
+        {
+            Directory.Delete(dir, recursive: true);
+        }
+    }
+
+    [Fact]
     public async Task FindsRealAppsWithIconsAndResolvesPinsInOrder()
     {
         IReadOnlyList<GlassNotch.Host.Models.InstalledApp> names = [];

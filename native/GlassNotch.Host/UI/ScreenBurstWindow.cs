@@ -224,31 +224,31 @@ public sealed class ScreenBurstWindow : Form
         });
     }
 
-    /// <summary>The song's own spectrum rising from the bottom of the screen, bass in the middle, falling outward.</summary>
+    /// <summary>The song's own spectrum hanging from the top edge, bass in the middle, clear of the taskbar and the work below.</summary>
     private void DrawSkyline(float t)
     {
         const int Bars = 56;
         var w = _screen.Width;
         var h = _screen.Height;
         var slot = w / (float)Bars;
-        var tops = new float[Bars];
+        var lengths = new float[Bars];
         for (var i = 0; i < Bars; i++)
         {
             var d = MathF.Abs(i - (Bars - 1) / 2f) / ((Bars - 1) / 2f);
             var band = _bands.Length == 0 ? 0.6f : _bands[Math.Min(_bands.Length - 1, (int)(d * _bands.Length))];
             // The middle jumps first and the rest follows outward
             var u = Math.Clamp((t - d * 0.18f) / 0.82f, 0f, 1f);
-            var rise = u < 0.16f ? MathF.Sin(u / 0.16f * MathF.PI / 2f) : MathF.Pow(1f - (u - 0.16f) / 0.84f, 2f);
-            tops[i] = (0.10f + 0.34f * band) * h * rise;
+            var grow = u < 0.16f ? MathF.Sin(u / 0.16f * MathF.PI / 2f) : MathF.Pow(1f - (u - 0.16f) / 0.84f, 2f);
+            lengths[i] = (0.07f + 0.23f * band) * h * grow;
         }
         var alpha = 255f * 0.5f * _strength * Math.Min(1f, (1f - t) * 4f);
         PaintRows((y, row) =>
         {
-            var up = h - y;
+            var down = y + 1;
             for (var i = 0; i < Bars; i++)
             {
-                if (up >= tops[i]) continue;
-                var x = up / tops[i];
+                if (down >= lengths[i]) continue;
+                var x = down / lengths[i];
                 var color = Shade(alpha * (1f - x) * (1f - x * 0.35f), i, y / 2);
                 var from = (int)(i * slot + slot * 0.16f);
                 row[from..Math.Min(w, (int)((i + 1) * slot - slot * 0.16f))].Fill(color);

@@ -205,6 +205,7 @@ npm run dev
 npm run typecheck
 npm run lint
 npm run test:run
+npm run build   # the host tests need the built interface
 dotnet test native\GlassNotch.Tests\GlassNotch.Tests.csproj
 
 # Both exe files, into dist\

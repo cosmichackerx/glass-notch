@@ -49,6 +49,10 @@ jobs:
           npm run lint; if ($LASTEXITCODE) { exit $LASTEXITCODE }
           npm run test:run; exit $LASTEXITCODE
 
+      # The host packs the built interface, and its tests check that
+      - name: Build the interface
+        run: npm run build
+
       - name: Test the Windows host
         shell: pwsh
         run: |

@@ -2,7 +2,7 @@
 
 All notable changes to **Glass Notch** are documented in this file.
 
-## [Unreleased]
+## [1.3.0] — 2026-12-31
 
 ### Added
 - **Music stage:** dancers on the taskbar by the clock while music plays: four flying dragons that breathe fire and eight anime heroes. **Match the song** picks one for you; **Random** brings singles, duos, combos or the whole team, changing with the song or when the beat shifts. Slow moves for calm music, jumps and air guitar for fast music, and group routines such as waves, solos and duels. They leave when the music stops, and step aside for notifications and quick settings. Off by default, in Settings > Music stage.

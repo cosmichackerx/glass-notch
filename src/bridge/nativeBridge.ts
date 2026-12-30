@@ -152,7 +152,7 @@ export function createInitialPreviewSnapshot(): AppSnapshot {
     clipboardItems: [...SAMPLE_CLIPBOARD_ITEMS],
     isPaused: false,
     configDir: '%APPDATA%\\GlassNotch',
-    appVersion: '1.2.0',
+    appVersion: '1.3.0',
   };
 }
 
@@ -175,7 +175,7 @@ export function createInitialNativeSnapshot(): AppSnapshot {
     clipboardItems: [],
     isPaused: false,
     configDir: '%APPDATA%\\GlassNotch',
-    appVersion: '1.2.0',
+    appVersion: '1.3.0',
   };
 }
 

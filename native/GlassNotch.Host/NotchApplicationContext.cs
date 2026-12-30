@@ -896,7 +896,7 @@ public sealed class NotchApplicationContext : ApplicationContext
         ClipboardItems = _clipboardService.GetItems(),
         IsPaused = _isPaused,
         ConfigDir = _settingsService.ConfigDirectory,
-        AppVersion = "1.2.0",
+        AppVersion = "1.3.0",
     };
 
     private void PushAlert(LiveAlert alert)

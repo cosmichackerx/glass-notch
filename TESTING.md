@@ -1,4 +1,4 @@
-# Testing & Quality Assurance — Glass Notch v1.2.0
+# Testing & Quality Assurance — Glass Notch v1.3.0
 
 ## 1. Automated Verification Summary
 

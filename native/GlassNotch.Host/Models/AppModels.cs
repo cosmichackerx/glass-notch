@@ -330,7 +330,7 @@ public sealed record AppSnapshot
     public IReadOnlyList<ClipboardItem> ClipboardItems { get; init; } = Array.Empty<ClipboardItem>();
     public bool IsPaused { get; init; }
     public string ConfigDir { get; init; } = string.Empty;
-    public string AppVersion { get; init; } = "1.2.0";
+    public string AppVersion { get; init; } = "1.3.0";
 }
 
 public sealed record HostEnvelope<T>(

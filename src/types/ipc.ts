@@ -168,6 +168,26 @@ export interface ChargingSettings {
   rotateScene: boolean;
 }
 
+/** The dancers of the music stage: dragons and anime heroes. */
+export type StageCharacter =
+  | 'inferno' | 'shadow' | 'azure' | 'jade'
+  | 'ninja' | 'blade' | 'archer' | 'luna' | 'nova' | 'melody' | 'clover' | 'ren';
+
+/** The dancers by the clock while music plays. */
+export interface StageSettings {
+  enabled: boolean;
+  /** 'auto' picks one to match the song; 'random' brings changing line-ups. */
+  character: StageCharacter | 'auto' | 'random';
+  /** Who comes in random mode. */
+  group: 'mix' | 'single' | 'duo' | 'trio' | 'team';
+  /** When a random line-up changes. */
+  change: 'beat' | 'song';
+  size: 'small' | 'medium' | 'large';
+}
+
+/** How the clipboard history is laid out. */
+export type ClipStyle = 'list' | 'cards' | 'compact';
+
 export interface WidgetToggles {
   media: boolean;
   clockDate: boolean;
@@ -216,6 +236,8 @@ export interface NotchSettings {
   mediaExtras: MediaExtras;
   dynamicColor: DynamicColorSettings;
   displayTuning: DisplayTuningSettings;
+  stage: StageSettings;
+  clipStyle: ClipStyle;
 }
 
 export interface MediaState {
@@ -341,6 +363,7 @@ export type HostCommand =
   | { type: 'ready' }
   | { type: 'charging:preview' }
   | { type: 'visualizer:previewBurst' }
+  | { type: 'stage:preview' }
   | { type: 'app:launch'; app: string }
   | { type: 'apps:scan'; force: boolean }
   | { type: 'media:skipAd' }

@@ -145,6 +145,20 @@ public sealed record DisplayProfile
     public double SizeInches { get; init; }
 }
 
+/// <summary>The dancers by the clock while music plays.</summary>
+public sealed record StageSettings
+{
+    public bool Enabled { get; init; }
+    /// <summary>auto (one picked to match the song), random (changing line-ups) or one of DanceSheet.Characters</summary>
+    public string Character { get; init; } = "auto";
+    /// <summary>Who comes in random mode: mix, single, duo, trio, team</summary>
+    public string Group { get; init; } = "mix";
+    /// <summary>When a random line-up changes: beat (drops and changes of pace) or song</summary>
+    public string Change { get; init; } = "beat";
+    /// <summary>small, medium, large</summary>
+    public string Size { get; init; } = "medium";
+}
+
 /// <summary>An app installed on this PC; the icon is a PNG data address, empty when it has none.</summary>
 public sealed record InstalledApp(string Id, string Name, string Icon);
 
@@ -188,6 +202,9 @@ public sealed record NotchSettings
     public MediaExtras MediaExtras { get; init; } = new();
     public DynamicColorSettings DynamicColor { get; init; } = new();
     public DisplayTuningSettings DisplayTuning { get; init; } = new();
+    public StageSettings Stage { get; init; } = new();
+    /// <summary>How the clipboard history is laid out: list, cards, compact.</summary>
+    public string ClipStyle { get; init; } = "list";
 }
 
 public sealed record MediaState

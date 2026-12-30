@@ -1,4 +1,4 @@
-import { motion } from 'framer-motion';
+import type { CSSProperties } from 'react';
 import type { MotionSpeed } from '../types/ipc';
 
 interface AudioEqualizerProps {
@@ -22,6 +22,12 @@ function getBarCycleSec(speed: MotionSpeed): number {
   if (speed === 'snappy') return 0.95;
   if (speed === 'balanced') return 1.3;
   return 1.75;
+}
+
+/** The heights a bar passes through, for the gn-eq-bar animation. */
+function barStops(heights: readonly string[]): CSSProperties {
+  const stops = heights.slice(0, 4).map((h, i) => [`--b${i}`, String(parseFloat(h) / 100)]);
+  return Object.fromEntries(stops) as CSSProperties;
 }
 
 export function AudioEqualizer({
@@ -54,18 +60,14 @@ export function AudioEqualizer({
         }
 
         return (
-          <motion.span
+          <span
             key={idx}
-            className="rounded-full"
+            className="gn-eq-bar h-full origin-bottom rounded-full"
             style={{
+              ...barStops(keyframes),
               width: barWidth,
               backgroundColor: accentColor,
-            }}
-            animate={{ height: keyframes }}
-            transition={{
-              duration: cycle + idx * 0.18,
-              repeat: Infinity,
-              ease: 'easeInOut',
+              animationDuration: `${cycle}s`,
             }}
           />
         );
@@ -143,18 +145,14 @@ export function ExternalEqualizerWing({
         }
 
         return (
-          <motion.span
+          <span
             key={idx}
-            className="w-[3px] rounded-full"
+            className="gn-eq-bar h-full w-[3px] rounded-full"
             style={{
-              backgroundColor: accentColor,
+              ...barStops(keyframes),
               boxShadow: `0 0 8px ${accentColor}AA`,
-            }}
-            animate={{ height: keyframes }}
-            transition={{
-              duration: cycle + idx * 0.16,
-              repeat: Infinity,
-              ease: 'easeInOut',
+              backgroundColor: accentColor,
+              animationDuration: `${cycle}s`,
             }}
           />
         );

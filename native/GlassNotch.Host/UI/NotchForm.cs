@@ -53,6 +53,9 @@ public sealed class NotchForm : Form
     /// <summary>The UI's latest verdict on whether the visualizer may show.</summary>
     public bool VisualizerAllowed => _currentGeometry.VisualizerActive && _currentGeometry.Visible;
 
+    /// <summary>The outline still has its old, larger size while the closing animation plays.</summary>
+    public bool OutlineSettling => _shrinkTimer.Enabled;
+
     private readonly record struct RegionShape(
         bool Docked, int EarPx, double PillW, double H, double ContentW, double WingW, double WingH);
     private Size _appliedContent;
@@ -410,7 +413,7 @@ public sealed class NotchForm : Form
     }
 
     /// <summary>
-    /// Starts following the cursor while the left button stays held (double-tap-and-hold from the UI).
+    /// Starts following the cursor while the left button stays held (press and drag from the UI).
     /// </summary>
     public void BeginDrag()
     {

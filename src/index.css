@@ -61,6 +61,17 @@ input[type='range'].glass-slider:hover::-webkit-slider-thumb {
   transform: scale(1.18);
 }
 
+/* Dancers in Settings: step through the frames of a dance */
+.gn-dancer-frames {
+  animation: gn-dancer-frames 1s steps(12) infinite;
+}
+
+@keyframes gn-dancer-frames {
+  to {
+    transform: translateX(-100%);
+  }
+}
+
 /* Subtle scrollbar for Quick Tray and Settings */
 .glass-scroll::-webkit-scrollbar {
   width: 5px;
@@ -86,30 +97,57 @@ input[type='range'].glass-slider:hover::-webkit-slider-thumb {
   color: #ffffff;
 }
 
-/* Rim light: a gradient ring just inside the island's edge (the padding is the ring width) */
-@property --gn-rim-angle {
-  syntax: '<angle>';
-  inherits: false;
-  initial-value: 0deg;
+/* Equalizer bars: only scaled, so the graphics card moves them and the glass is not redrawn.
+   The steps (about 16 a second) are shared by all bars, so they never ask for more frames than that. */
+.gn-eq-bar {
+  animation: gn-eq-bar 1.75s steps(7) infinite;
 }
 
+@keyframes gn-eq-bar {
+  0%,
+  100% {
+    transform: scaleY(var(--b0));
+  }
+  25% {
+    transform: scaleY(var(--b1));
+  }
+  50% {
+    transform: scaleY(var(--b2));
+  }
+  75% {
+    transform: scaleY(var(--b3));
+  }
+}
+
+/* Rim light: a ring cut out of a turning disc of colour (the padding is the ring width) */
 .gn-rim {
+  container-type: size;
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
 
-.gn-rim-spin {
-  animation: gn-rim-spin 7s linear infinite;
+.gn-rim-disc {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 150cqmax;
+  height: 150cqmax;
+  margin: -75cqmax 0 0 -75cqmax;
 }
 
-/* On battery: about 12 steps a second instead of every frame */
+/* 16 steps a second look smooth on a thin ring and need a quarter of the frames */
+.gn-rim-spin {
+  animation: gn-rim-spin 7s steps(112) infinite;
+}
+
+/* On battery: about 12 steps a second */
 .gn-rim-eco {
   animation-timing-function: steps(84);
 }
 
 @keyframes gn-rim-spin {
   to {
-    --gn-rim-angle: 360deg;
+    transform: rotate(360deg);
   }
 }

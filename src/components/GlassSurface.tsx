@@ -13,8 +13,13 @@ export function rimGradient(rim: RimLight, accentColor: string, wideColor = fals
     preset && preset.stops.length > 0
       ? preset.stops
       : [`${accentColor}10`, `${accentColor}F0`, `${accentColor}30`, `${accentColor}10`, `${accentColor}90`, `${accentColor}10`];
-  return `conic-gradient(from var(--gn-rim-angle, 0deg), ${(wideColor ? stops.map(toDisplayP3) : stops).join(', ')})`;
+  return `conic-gradient(${(wideColor ? stops.map(toDisplayP3) : stops).join(', ')})`;
 }
+
+/** Fine grain as a small picture: drawn once and repeated, instead of being computed again with every redraw. */
+const GRAIN = `url("data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch"/></filter><rect width="160" height="160" filter="url(#n)"/></svg>'
+)}")`;
 
 interface GlassSurfaceProps {
   width: number;
@@ -249,20 +254,16 @@ export function GlassSurface({
     >
       {/* Subtle Acrylic fractal micro-grain texture */}
       {themeId !== 'high-contrast' && !(look.trueBlack && isDark) && (
-        <svg
+        <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full"
+          className="pointer-events-none absolute inset-0"
           style={{
+            backgroundImage: GRAIN,
             // More grain on limited-colour panels: it hides the banding they show in dark gradients
             opacity: isDark ? (look.vivid ? 0.05 : 0.032) : 0.022,
             mixBlendMode: isDark ? 'overlay' : 'multiply',
           }}
-        >
-          <filter id="glass-notch-noise">
-            <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch" />
-          </filter>
-          <rect width="100%" height="100%" filter="url(#glass-notch-noise)" />
-        </svg>
+        />
       )}
 
       {/* Top specular lens highlight */}
@@ -325,16 +326,20 @@ export function GlassSurface({
         <div
           aria-hidden="true"
           data-testid="glass-rim"
-          className={`gn-rim pointer-events-none absolute inset-0 ${rimMotion && !reducedMotion ? 'gn-rim-spin' : ''} ${look.saveBattery ? 'gn-rim-eco' : ''}`}
+          className="gn-rim pointer-events-none absolute inset-0"
           style={{
             borderRadius: 'inherit',
             padding: rimWidth,
-            background: rimBackground,
             opacity: guard.dim ? 0.4 : rim === 'accent' || look.vivid ? 0.95 : 0.8,
             filter: look.vivid ? 'saturate(1.3) brightness(1.1)' : undefined,
             transition: 'opacity 1.2s ease',
           }}
-        />
+        >
+          <div
+            className={`gn-rim-disc ${rimMotion && !reducedMotion ? 'gn-rim-spin' : ''} ${look.saveBattery ? 'gn-rim-eco' : ''}`}
+            style={{ background: rimBackground }}
+          />
+        </div>
       )}
 
       <div

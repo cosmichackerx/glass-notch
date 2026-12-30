@@ -13,7 +13,7 @@ namespace GlassNotch.Host.UI;
 /// </summary>
 public sealed class VisualizerWindow : Form
 {
-    private const int FrameMs = 33;        // ~30 fps: the standard rate
+    private const int FrameMs = 31;        // ~32 fps: the standard rate (33 would wait for a third 15.6 ms step and run at 21)
     private const int SmoothFrameMs = 15;  // ~60 fps: plugged in or a desktop PC (WM_TIMER ticks in ~15.6 ms steps)
     private const int BatteryFrameMs = 46; // ~21 fps: saving battery
     private const int MaxSparks = 220;
@@ -55,11 +55,13 @@ public sealed class VisualizerWindow : Form
     private long _lastZOrderMs;
     private bool _shown;
 
+    private readonly EffectAnchor _anchor = new();
     private readonly LayeredCanvas _canvas = new();
     private readonly ScreenBurstWindow _burst = new();
     private bool _burstAllowed;
     private long _lastHitId;
     private long _lastBurstMs = -60_000;
+    private bool _pcBusy;
     private float _kick;
     private string? _lastBurstStyle;
 
@@ -181,7 +183,7 @@ public sealed class VisualizerWindow : Form
         var frame = _audio.Latest;
         AdvanceCycle(now, frame.Beat);
         var hasIsland = _notch.TryGetIslandGeometry(out var island);
-        var allowed = hasIsland && _notch.VisualizerAllowed;
+        (var allowed, island) = _anchor.Update(hasIsland && _notch.VisualizerAllowed, _notch.OutlineSettling, island);
 
         TickBurst(now, dt, allowed, island);
 
@@ -261,7 +263,7 @@ public sealed class VisualizerWindow : Form
         var hit = _audio.LastHit;
         if (hit is null || hit.Id == _lastHitId) return;
         _lastHitId = hit.Id;
-        if (_burstAllowed && allowed && !_burst.IsPlaying && BurstPolicy.ShouldBurst(_settings.Burst.Frequency, hit, now - _lastBurstMs)) PlayBurst(now, island);
+        if (_burstAllowed && !_pcBusy && allowed && !_burst.IsPlaying && BurstPolicy.ShouldBurst(_settings.Burst.Frequency, hit, now - _lastBurstMs)) PlayBurst(now, island);
     }
 
     /// <summary>Show the burst once now (the Settings preview button).</summary>
@@ -280,11 +282,15 @@ public sealed class VisualizerWindow : Form
     }
 
     /// <summary>Spend frames where power is free, save them where it is not.</summary>
-    public void SetFrameRate(bool onBattery, bool saveBattery, bool smooth)
+    public void SetFrameRate(bool onBattery, bool saveBattery, bool smooth, bool pcBusy)
     {
-        var interval = onBattery ? (saveBattery ? BatteryFrameMs : FrameMs) : smooth ? SmoothFrameMs : FrameMs;
+        _pcBusy = pcBusy; // no whole-screen bursts either: they would slow everything down further
+        var interval = FrameInterval(onBattery, saveBattery, smooth && !pcBusy);
         if (_timer.Interval != interval) _timer.Interval = interval;
     }
+
+    public static int FrameInterval(bool onBattery, bool saveBattery, bool smooth) =>
+        onBattery ? (saveBattery ? BatteryFrameMs : FrameMs) : smooth ? SmoothFrameMs : FrameMs;
 
     private static float EaseInOut(float x) => x * x * (3f - 2f * x);
 
@@ -408,48 +414,51 @@ public sealed class VisualizerWindow : Form
         }
     }
 
+    /// <summary>Bars all the way round the island, each pointing straight out: a full circle around the orb.</summary>
     private void DrawSkirt(DrawContext c)
     {
-        var a = c.Audio;
-        const int Bars = 32;
-        // Small islands (Orb, Micro) still get a full-width skirt
-        var span = Math.Max(c.Row.Width * 1.08f, 190f * c.Dpi);
-        var slot = span / Bars;
-        var barW = Math.Max(2f, slot * 0.6f);
-        var left = c.Row.Left + (c.Row.Width - span) / 2f;
-        var down = !c.GrowsUp; // hang away from the edge the island is docked to
-        var half = (Bars - 1) / 2f;
+        var gap = 6f * c.Dpi;
+        var barW = 3.4f * c.Dpi;
+        var island = c.Row.Width > c.Pill.Width ? c.Row : c.Pill;
+        // Against the screen edge the island has no far side: its flanks simply run on past the edge
+        var ring = RectangleF.Inflate(island, gap, gap);
+        var limit = island;
+        if (c.Docked) ring = c.GrowsUp ? ring with { Height = ring.Height + c.Radius * 2 } : new RectangleF(ring.X, ring.Y - c.Radius * 2, ring.Width, ring.Height + c.Radius * 2);
 
-        for (var i = 0; i < Bars; i++)
+        var radius = c.Radius + gap;
+        var total = OutlinePath.Length(ring, radius);
+        var bars = Math.Max(24, (int)(total / (6.4f * c.Dpi)) / 2 * 2);
+        // Bass swells on the open side, treble meets on the side towards the screen edge
+        var corner = Math.Min(radius, Math.Min(ring.Width, ring.Height) / 2f);
+        var topMiddle = (ring.Width - 2 * corner) / 2f;
+        var strength = Math.Min(1.4f, 0.4f + c.Strength);
+        var shown = Math.Clamp(c.Strength * 1.6f, 0f, 1f);
+        var root = Math.Min(1f, 0.9f * Math.Max(c.Strength, 0.2f));
+
+        for (var i = 0; i < bars; i++)
         {
-            // Mirrored: bass in the middle, treble at both ends
-            var d = Math.Abs(i - half) / half;
-            var band = Math.Clamp((int)(d * (AudioFrame.BandCount - 1)), 0, AudioFrame.BandCount - 1);
-            var v = a.Bands[band];
-            var h = (3f + v * 44f * Math.Min(1.4f, 0.4f + c.Strength)) * c.Dpi * Math.Clamp(c.Strength * 1.6f, 0f, 1f);
-            if (h < 1.5f) continue;
-            var x = left + i * slot + (slot - barW) / 2f;
-            var y = down ? c.Pill.Bottom + 5f * c.Dpi : c.Pill.Top - 5f * c.Dpi - h;
-            var rect = new RectangleF(x, y, barW, h);
-            using var brush = new LinearGradientBrush(
-                new PointF(x, down ? y : y + h), new PointF(x, down ? y + h : y),
-                Accent(Math.Min(1f, 0.9f * Math.Max(c.Strength, 0.2f)), 0.25f), Accent(0.06f));
-            using var path = RoundedBar(rect, barW / 2f);
-            c.G.FillPath(brush, path);
-        }
-    }
+            var spot = OutlinePath.At(ring, radius, topMiddle + (i + 0.5f) * total / bars);
+            if (c.Docked && (c.GrowsUp ? spot.Feet.Y > limit.Bottom : spot.Feet.Y < limit.Top)) continue;
 
-    private static GraphicsPath RoundedBar(RectangleF r, float radius)
-    {
-        var path = new GraphicsPath();
-        var d = Math.Min(radius * 2f, Math.Min(r.Width, r.Height));
-        if (d < 1f) { path.AddRectangle(r); return path; }
-        path.AddArc(r.Left, r.Top, d, d, 180, 90);
-        path.AddArc(r.Right - d, r.Top, d, d, 270, 90);
-        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-        path.AddArc(r.Left, r.Bottom - d, d, d, 90, 90);
-        path.CloseFigure();
-        return path;
+            var fromTop = 1f - Math.Abs((i + 0.5f) / bars * 2f - 1f); // 0 at the top middle, 1 at the bottom middle
+            var d = c.GrowsUp ? fromTop : 1f - fromTop;
+            var band = Math.Clamp((int)(d * (AudioFrame.BandCount - 1) + 0.5f), 0, AudioFrame.BandCount - 1);
+            var length = (0.6f + c.Audio.Bands[band] * 42f * strength) * c.Dpi * shown;
+            // A bar that would leave the screen stops short, so its round tip stays in view
+            var towardsEdge = c.GrowsUp ? spot.Up.Y : -spot.Up.Y;
+            if (towardsEdge > 0.05f)
+            {
+                var room = Math.Abs(c.EdgeY - spot.Feet.Y) / towardsEdge - barW / 2f;
+                length = Math.Min(length, Math.Max(0.6f, room));
+            }
+
+            length = Math.Max(length, 0.3f); // a gradient needs two different ends
+            var tip = new PointF(spot.Feet.X + spot.Up.X * length, spot.Feet.Y + spot.Up.Y * length);
+            // Flipped tiling keeps the bright start colour off the round tip, which lies just past the gradient
+            using var brush = new LinearGradientBrush(spot.Feet, tip, Accent(root * shown, 0.25f), Accent(root * 0.6f * shown)) { WrapMode = WrapMode.TileFlipXY };
+            using var pen = new Pen(brush, barW) { StartCap = LineCap.Round, EndCap = LineCap.Round };
+            c.G.DrawLine(pen, spot.Feet, tip);
+        }
     }
 
     private void DrawSparks(DrawContext c)

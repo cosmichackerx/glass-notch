@@ -4,7 +4,7 @@ namespace GlassNotch.Host.Services;
 
 public sealed class ClipboardService
 {
-    private const int MaxItems = 12;
+    private const int MaxItems = 40;
     private const int MaxTextLength = 16_384;
     private readonly List<ClipboardItem> _items = new();
     private readonly object _gate = new();

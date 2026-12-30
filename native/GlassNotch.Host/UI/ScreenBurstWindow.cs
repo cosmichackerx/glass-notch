@@ -31,6 +31,8 @@ public sealed class ScreenBurstWindow : Form
     private long _startMs;
     private long _lastFrameMs;
     private bool _playing;
+    private long _endedMs;
+    private const int KeepMs = 20_000;
 
     private readonly record struct Spark(PointF From, PointF To, float Size, float Delay, float Life);
 
@@ -116,11 +118,17 @@ public sealed class ScreenBurstWindow : Form
     /// <summary>Draw the next frame; driven by the visualizer's own timer.</summary>
     public void Tick(long now)
     {
-        if (!_playing) return;
+        if (!_playing)
+        {
+            // Several megabytes per screen: kept while bursts follow each other, given back when they stop
+            if (_pixels.Length > 0 && now - _endedMs > KeepMs) Release();
+            return;
+        }
         var t = (now - _startMs) / DurationMs(_style);
         if (t >= 1f)
         {
-            Stop();
+            End();
+            _endedMs = now;
             return;
         }
         if (_style == "edges")
@@ -145,14 +153,22 @@ public sealed class ScreenBurstWindow : Form
 
     public void Stop()
     {
-        if (!_playing) return;
+        if (_playing) End();
+        Release();
+    }
+
+    private void End()
+    {
         _playing = false;
         Hide();
         _ = ShowWindow(Handle, 0);
-        // Several megabytes per screen: don't keep them between bursts
+        _sparks.Clear();
+    }
+
+    private void Release()
+    {
         _canvas.Free();
         _pixels = [];
-        _sparks.Clear();
     }
 
     /// <summary>Two pulses, strong then soft, like a phone's haptic tap.</summary>

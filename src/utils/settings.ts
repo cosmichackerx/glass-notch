@@ -13,6 +13,7 @@ import type {
   VisualizerTemplate,
 } from '../types/ipc';
 import { clampNumber } from './formatters';
+import { DEFAULT_STAGE, normalizeStage } from './stage';
 
 export interface AccentPreset {
   name: string;
@@ -160,6 +161,8 @@ export const DEFAULT_SETTINGS: NotchSettings = {
     artGlow: true,
   },
   displayTuning: { auto: true, panel: 'auto', burnInGuard: true, saveBattery: true },
+  stage: DEFAULT_STAGE,
+  clipStyle: 'list',
   dynamicColor: {
     enabled: false,
     mode: 'timed',
@@ -215,6 +218,7 @@ function cloneDefaults(): NotchSettings {
     mediaExtras: { ...DEFAULT_SETTINGS.mediaExtras },
     dynamicColor: { ...DEFAULT_SETTINGS.dynamicColor },
     displayTuning: { ...DEFAULT_SETTINGS.displayTuning },
+    stage: { ...DEFAULT_STAGE },
   };
 }
 
@@ -242,7 +246,7 @@ export interface VisualizerTemplateOption {
 export const VISUALIZER_TEMPLATE_OPTIONS: readonly VisualizerTemplateOption[] = [
   { id: 'halo', label: 'Halo Pulse', description: 'A glow that breathes with the bass' },
   { id: 'ripple', label: 'Bass Ripples', description: 'Rings push outward on every kick' },
-  { id: 'skirt', label: 'Spectrum Skirt', description: 'Bars hang from the island, bass in the middle' },
+  { id: 'skirt', label: 'Spectrum Skirt', description: 'Bars all the way round the island, bass below' },
   { id: 'sparks', label: 'Orbit Sparks', description: 'Sparks fly off the edge on beats' },
   { id: 'waves', label: 'Side Waves', description: 'Sound waves flowing out both sides' },
   { id: 'off', label: 'Off', description: 'No effect around the island' },
@@ -400,6 +404,8 @@ export function normalizeSettings(input: Partial<NotchSettings> | null | undefin
       burnInGuard: input.displayTuning?.burnInGuard ?? DEFAULT_SETTINGS.displayTuning.burnInGuard,
       saveBattery: input.displayTuning?.saveBattery ?? DEFAULT_SETTINGS.displayTuning.saveBattery,
     },
+    stage: normalizeStage(input.stage),
+    clipStyle: (['list', 'cards', 'compact'] as const).find((s) => s === input.clipStyle) ?? 'list',
   };
 }
 

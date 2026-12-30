@@ -31,7 +31,7 @@ ManifestDPIAware true
 
 Section "Glass Notch" SecMain
   SetOutPath "$INSTDIR"
-  File "..\dist\portable\GlassNotch.exe"
+  File "..\dist\publish\GlassNotch.exe"
   File "..\assets\glass-notch.ico"
 
   WriteRegStr HKCU "Software\GlassNotch" "InstallDir" "$INSTDIR"

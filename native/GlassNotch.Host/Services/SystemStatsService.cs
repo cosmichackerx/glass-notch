@@ -8,6 +8,9 @@ public sealed class SystemStatsService
 {
     public readonly record struct Stats(long DownBps, long UpBps, int CpuPercent, int MemoryPercent);
 
+    /// <summary>The PC has its hands full, so effects should hold back. It takes a clear drop to count as free again.</summary>
+    public static bool IsBusy(int cpuPercent, bool wasBusy) => cpuPercent >= (wasBusy ? 60 : 80);
+
     private long _lastRx = -1;
     private long _lastTx = -1;
     private long _lastTick;

@@ -91,12 +91,26 @@ function TemplatePreview({ template, accent, t }: { template: VisualizerTemplate
       fx.push(<path key={i} d={pillRectPath(2 + p * 16)} fill="none" stroke={accent} strokeWidth={1.6 - p} opacity={(1 - p) * 0.8} />);
     });
   } else if (template === 'skirt') {
-    const bars = 16;
+    // Bars point straight out all the way round, bass at the bottom
+    const r = PILL.r + 3;
+    const flat = PILL.w - PILL.r * 2;
+    const arc = Math.PI * r;
+    const total = flat * 2 + arc * 2;
+    const bars = 44;
     for (let i = 0; i < bars; i++) {
-      const d = Math.abs(i - (bars - 1) / 2) / ((bars - 1) / 2);
+      const s = (((i + 0.5) / bars) * total + flat / 2) % total;
+      const right = s < flat + arc;
+      const angle = s < flat ? -Math.PI / 2 : right ? -Math.PI / 2 + (s - flat) / r : s < flat * 2 + arc ? Math.PI / 2 : Math.PI / 2 + (s - flat * 2 - arc) / r;
+      const baseX = s < flat ? PILL.x + PILL.r + s : right ? PILL.x + PILL.w - PILL.r : s < flat * 2 + arc ? PILL.x + PILL.w - PILL.r - (s - flat - arc) : PILL.x + PILL.r;
+      const nx = Math.cos(angle);
+      const ny = Math.sin(angle);
+      const d = Math.abs(((i + 0.5) / bars) * 2 - 1);
       const v = (1 - d) * bass * 0.8 + d * mid * 0.6 + 0.1 * Math.sin(t * 9 + i);
-      const h = 2 + Math.max(0, v) * 16;
-      fx.push(<rect key={i} x={PILL.x - 4 + i * 4.5} y={PILL.y + PILL.h + 3} width={2.6} height={h} rx={1.3} fill={accent} opacity={0.85} />);
+      const h = 0.5 + Math.max(0, v) * 13;
+      fx.push(
+        <line key={i} x1={baseX + nx * r} y1={cy + ny * r} x2={baseX + nx * (r + h)} y2={cy + ny * (r + h)}
+          stroke={accent} strokeWidth={2} strokeLinecap="round" opacity={0.85} />
+      );
     }
   } else if (template === 'sparks') {
     for (let i = 0; i < 12; i++) {

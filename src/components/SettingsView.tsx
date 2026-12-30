@@ -10,6 +10,7 @@ import {
   Move,
   Music,
   Palette,
+  PartyPopper,
   RotateCcw,
   ShieldCheck,
   Sliders,
@@ -26,6 +27,7 @@ type SettingsTab =
   | "alerts"
   | "media"
   | "charging"
+  | "stage"
   | "apps"
   | "move"
   | "behavior";
@@ -60,6 +62,12 @@ const SETTINGS_TABS: {
     label: "Charging",
     hint: "Plug-in card, scenes",
     Icon: BatteryCharging,
+  },
+  {
+    id: "stage",
+    label: "Music stage",
+    hint: "Dancers by the clock",
+    Icon: PartyPopper,
   },
   { id: "apps", label: "Apps", hint: "Quick launch", Icon: LayoutGrid },
   {
@@ -114,6 +122,7 @@ import {
 } from "./StudioSettingsSections";
 import { DisplayTuningSection } from "./DisplayTuningSection";
 import { QuickLaunchSection } from "./QuickLaunchSection";
+import { StageSettingsSection } from "./StageSettingsSection";
 
 interface SettingsViewProps {
   settings: NotchSettings;
@@ -128,6 +137,8 @@ interface SettingsViewProps {
   /** Show the charging card in the island now (native host only). */
   onPreviewCharging?: () => void;
   onPreviewBurst?: () => void;
+  /** Show the music stage for a few seconds (native host only). */
+  onPreviewStage?: () => void;
   /** Move the island back to its default spot (native host only). */
   onResetPosition?: () => void;
   /** Sends island move commands to the host (joystick); absent in the browser preview. */
@@ -201,6 +212,7 @@ export function SettingsView({
   onOpenConfigFolder,
   onPreviewCharging,
   onPreviewBurst,
+  onPreviewStage,
   onResetPosition,
   onIslandCommand,
   onClose,
@@ -992,6 +1004,23 @@ export function SettingsView({
                 )}
               />
             </>
+          )}
+
+          {tab === "stage" && (
+            <StageSettingsSection
+              settings={settings}
+              isDark={isDark}
+              cardClass={cardClass}
+              onChange={(stage) => update({ stage })}
+              onPreview={onPreviewStage}
+              renderSwitch={(props) => (
+                <SwitchRow
+                  {...props}
+                  accentColor={settings.accentColor}
+                  isDark={isDark}
+                />
+              )}
+            />
           )}
 
           {tab === "apps" && (

@@ -4,10 +4,8 @@ import { createInitialPreviewSnapshot, EMPTY_MEDIA } from '../bridge/nativeBridg
 import { ExpandedIslandContent } from './ExpandedIslandContent';
 
 describe('ExpandedIslandContent', () => {
-  it('omits Tray tab and renders quick Wi-Fi & Bluetooth pills in No-Media view', () => {
+  it('keeps Wi-Fi, Bluetooth and volume out of the No-Media view', () => {
     const snapshot = createInitialPreviewSnapshot();
-    const onToggleWifi = vi.fn();
-    const onToggleBluetooth = vi.fn();
     const onSnipScreen = vi.fn();
 
     render(
@@ -29,8 +27,8 @@ describe('ExpandedIslandContent', () => {
         onVolumeChange={vi.fn()}
         onToggleMute={vi.fn()}
         onBrightnessChange={vi.fn()}
-        onToggleWifi={onToggleWifi}
-        onToggleBluetooth={onToggleBluetooth}
+        onToggleWifi={vi.fn()}
+        onToggleBluetooth={vi.fn()}
         onOpenSettings={vi.fn()}
         onOpenWindowsSettingsPage={vi.fn()}
         onCopyClipboardItem={vi.fn()}
@@ -44,11 +42,8 @@ describe('ExpandedIslandContent', () => {
     expect(screen.queryByRole('tab', { name: /Tray/i })).not.toBeInTheDocument();
     expect(screen.getByText('No Media Playing')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Wi-Fi/i }));
-    expect(onToggleWifi).toHaveBeenCalledTimes(1);
-
-    fireEvent.click(screen.getByRole('button', { name: /Bluetooth/i }));
-    expect(onToggleBluetooth).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: /Wi-Fi|Bluetooth|Mute/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Snip/i }));
     expect(onSnipScreen).toHaveBeenCalledTimes(1);
@@ -144,7 +139,7 @@ describe('ExpandedIslandContent', () => {
     fireEvent.click(screen.getByRole('button', { name: /Snip/i }));
     expect(onSnip).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: /Win Settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Windows' }));
     expect(onOpenWindowsSettingsPage).toHaveBeenCalledWith('main');
   });
 });

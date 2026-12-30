@@ -38,8 +38,9 @@ if ($hasOfflineCache) {
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Write-Host "==> 3/4 Publishing self-contained Portable EXE..."
-$portableDir = Join-Path $root "dist\portable"
-New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+# A folder of its own: the app in dist\portable may be running, and Windows locks running programs
+$publishDir = Join-Path $root "dist\publish"
+New-Item -ItemType Directory -Force -Path $publishDir | Out-Null
 if ($hasOfflineCache) {
   & $dotnet restore "native\GlassNotch.Host\GlassNotch.Host.csproj" -r win-x64 --source $nugetDir --nologo
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -52,7 +53,7 @@ $publishArgs = @(
   "-p:PublishSingleFile=true",
   "-p:IncludeNativeLibrariesForSelfExtract=true",
   "-p:EnableCompressionInSingleFile=true",
-  "-o", $portableDir,
+  "-o", $publishDir,
   "--nologo"
 )
 if ($hasOfflineCache) { $publishArgs += "--no-restore" }
@@ -60,7 +61,14 @@ if ($hasOfflineCache) { $publishArgs += "--no-restore" }
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $portableExe = Join-Path $root "dist\GlassNotch-Portable.exe"
-Copy-Item (Join-Path $portableDir "GlassNotch.exe") $portableExe -Force
+Copy-Item (Join-Path $publishDir "GlassNotch.exe") $portableExe -Force
+$portableDir = Join-Path $root "dist\portable"
+New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+try {
+  Copy-Item (Join-Path $publishDir "GlassNotch.exe") $portableDir -Force
+} catch {
+  Write-Warning "dist\portable\GlassNotch.exe is running and was not replaced. Quit it and copy dist\GlassNotch-Portable.exe over it."
+}
 Write-Host "Portable EXE created: $portableExe ($([math]::Round((Get-Item $portableExe).Length / 1MB, 2)) MB)"
 
 if (-not $SkipInstaller) {

@@ -34,6 +34,12 @@
     </EmbeddedResource>
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\assets\stage\*\*.png" Exclude="..\..\assets\stage\preview\*.png">
+      <LogicalName>GlassNotch.Stage.$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(FullPath)')))).%(Filename)%(Extension)</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
   <ItemGroup Condition="Exists('..\..\assets\glass-notch.ico')">
     <Content Include="..\..\assets\glass-notch.ico">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>

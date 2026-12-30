@@ -25,6 +25,7 @@ public sealed class AudioLevelService : IDisposable
 
     private readonly float[] _ring = new float[FftSize];
     private int _ringPos;
+    private readonly Complex[] _spectrum = new Complex[FftSize];
     private readonly object _ringLock = new();
     private readonly float[] _window = BuildHann(FftSize);
     private readonly float[] _smoothBands = new float[AudioFrame.BandCount];
@@ -181,7 +182,7 @@ public sealed class AudioLevelService : IDisposable
 
     private void Analyse(long nowMs)
     {
-        var buffer = new Complex[FftSize];
+        var buffer = _spectrum;
         float sumSquares = 0;
         lock (_ringLock)
         {

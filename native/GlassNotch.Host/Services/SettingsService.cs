@@ -150,6 +150,20 @@ public sealed partial class SettingsService
             DisplayTuning = input.DisplayTuning is { } tuning
                 ? tuning with { Panel = tuning.Panel is "auto" or "oled" or "lcd" ? tuning.Panel : "auto" }
                 : new DisplayTuningSettings(),
+            Stage = NormalizeStage(input.Stage),
+            ClipStyle = input.ClipStyle is "list" or "cards" or "compact" ? input.ClipStyle : "list",
+        };
+    }
+
+    private static StageSettings NormalizeStage(StageSettings? input)
+    {
+        if (input is null) return new StageSettings();
+        return input with
+        {
+            Character = input.Character == "random" || UI.DanceSheet.Has(input.Character) ? input.Character : "auto",
+            Group = input.Group is "mix" or "single" or "duo" or "trio" or "team" ? input.Group : "mix",
+            Change = input.Change is "beat" or "song" ? input.Change : "beat",
+            Size = input.Size is "small" or "medium" or "large" ? input.Size : "medium",
         };
     }
 

@@ -392,6 +392,7 @@ export function App() {
               ? () => handleDispatchCommand({ type: 'charging:preview' })
               : () => handlePreviewTriggerAlert('charging')
           }
+          onPreviewStage={nativeHost ? () => handleDispatchCommand({ type: 'stage:preview' }) : undefined}
           onPreviewBurst={nativeHost ? () => handleDispatchCommand({ type: 'visualizer:previewBurst' }) : undefined}
         />
       </div>

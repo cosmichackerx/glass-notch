@@ -26,9 +26,9 @@
 - **Expanded Island (`~436 × 272 px` standard):**
   - Smooth, slow spring morphing (`stiffness: 155, damping: 24, mass: 1.2` default) with synchronized native `SetWindowRgn` updates and `AnimatePresence mode="wait"` content transitions.
   - **Tabs / Sections inside Expanded Island:**
-    1. **Now Playing (`overview`):** Header with tabs, battery % / charging badge (or desktop AC indicator), Wi-Fi indicator, live clock, and Settings gear button. Main body shows the SMTC Media Player card (with Copy Track button) or a `"No Media Playing"` card featuring quick **Wi-Fi**, **Bluetooth**, and **Snip** toggles plus inline volume bar.
-    2. **Clips (`clipboard`):** Live Windows Clipboard History captured via `WM_CLIPBOARDUPDATE` with 1-click copy, item delete, and clear history actions.
-    3. **Controls (`tools`):** 2×3 quick-settings toggle grid (**Wi-Fi**, **Bluetooth**, **Sound/Mute**, **OS Dark/Light Mode**, **Hover/Click Guard**, **Screen Snip**), live Volume & Brightness sliders, auto-saved **Quick Scratchpad**, and **Win Settings** button.
+    1. **Now Playing (`overview`):** Header with tabs, battery % / charging badge (or desktop AC indicator), Wi-Fi indicator, live clock, and Settings gear button. Main body shows the SMTC Media Player card (with Copy Track button) or a `"No Media Playing"` card with a large clock, the date and a small **Snip** button. Wi-Fi, Bluetooth and the volume slider live only in Controls.
+    2. **Clips (`clipboard`):** Live Windows Clipboard History captured via `WM_CLIPBOARDUPDATE` with 1-click copy, item delete, and clear history actions. The list scrolls, and switches between **List**, **Cards** and **Compact**.
+    3. **Controls (`tools`):** One row of small round buttons (**Wi-Fi**, **Bluetooth**, **Sound/Mute**, **Screen Snip**, **Windows Settings**), filled with the accent colour when on (Wi-Fi and Bluetooth only show when the PC has them), then live Volume & Brightness sliders and the auto-saved **Quick Scratchpad**.
 
 ### 2.3 Windows Media Widget (SMTC)
 - Integrates natively with `Windows.Media.Control.GlobalSystemMediaTransportControlsSessionManager` (Spotify, Chrome/Edge YouTube, VLC, Apple Music, Tidal, etc.).
@@ -48,6 +48,12 @@
   3. **Charger Plugged / Unplugged:** `WM_POWERBROADCAST` shows emerald charging pill (`"Charging · 84%"` or `"On Battery"`).
   4. **Bluetooth Device Connected / Disconnected:** WinRT/DeviceWatcher shows headphones/device icon + device name (`"AirPods Pro Connected"`).
   5. **Wi-Fi Radio Toggled / Clipboard Copied:** Brief confirmation flash (`"Wi-Fi Enabled"`, `"Wi-Fi Disabled"`, `"Copied to Clipboard"`).
+
+### 2.5.1 Music Stage
+- Dancers on the taskbar next to the clock (`StageWindow`, a click-through layered window), shown only while media plays. Hidden when paused, in full-screen apps, and while a Windows panel or notification covers their place (`ShellPanels`). Off by default.
+- **Who:** one chosen character; `auto`, one per song after listening for 3 s; or `random`, a line-up of one, two, three or all twelve (`Lineups`). A random line-up changes with the song, or on a drop or change of pace, at most every 10 s.
+- **Moves:** `MoodMeter` judges the last 6 s as slow, normal or fast, and `Routine` picks fitting dances for eight beats at a time. Groups dance together, in a wave, mirrored, around a soloist, or as a duel.
+- Dances are pre-drawn (`assets/stage`, `scripts/characters`): 24 frames over two beats, or 48 over four for slow ones. One quiet background thread loads them; only their visible part is kept, with up to 40 MB of recent dances for reuse.
 
 ### 2.6 Clipboard History & System Radio Control
 - **Clipboard Listener:** `AddClipboardFormatListener` captures text snippets cleanly on `WM_CLIPBOARDUPDATE` into an in-memory history list for 1-click reuse.

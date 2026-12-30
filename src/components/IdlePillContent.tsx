@@ -268,7 +268,7 @@ export function IdlePillContent({
                 <span>{telemetry.batteryPercent}%</span>
               </span>
             )}
-            {telemetry.wifiConnected ? (
+            {!telemetry.wifiAvailable ? null : telemetry.wifiConnected ? (
               <Wifi className={`h-3.5 w-3.5 ${mutedText}`} />
             ) : (
               <WifiOff className="h-3.5 w-3.5 text-slate-400/70" />

@@ -177,10 +177,12 @@ export function GlassStudioSection({ settings, isDark, cardClass, onChange, rend
               {/* A tiny pill wearing the rim */}
               <span className="relative block h-[18px] w-[46px] rounded-full bg-[#0B0F17]" style={{ boxShadow: 'inset 0 0 0 1px rgba(255,255,255,0.12)' }}>
                 {grad && (
-                  <span
-                    className={`gn-rim absolute inset-0 rounded-full ${g.rimMotion && !settings.reducedMotion ? 'gn-rim-spin' : ''}`}
-                    style={{ padding: 1.5, background: grad }}
-                  />
+                  <span className="gn-rim absolute inset-0 rounded-full" style={{ padding: 1.5 }}>
+                    <span
+                      className={`gn-rim-disc ${g.rimMotion && !settings.reducedMotion ? 'gn-rim-spin' : ''}`}
+                      style={{ background: grad }}
+                    />
+                  </span>
                 )}
               </span>
               <span className="flex items-center gap-1 text-[10.5px] font-semibold">

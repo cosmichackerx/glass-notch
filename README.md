@@ -55,7 +55,8 @@ mindmap
 - **Quick launch:** finds the apps installed on your PC, with their own icons, and pins up to eight to the island.
 - **Charging card:** time until full, watts and battery health, in six animated scenes.
 - **Quick controls:** Wi-Fi, Bluetooth, sound, volume, brightness, screen snip and a scratchpad.
-- **Clipboard history:** the text you copied recently, one click away.
+- **Clipboard history:** the text you copied recently, one click away, as a list, cards or compact rows.
+- **Music stage** (off by default): dragons and anime heroes dance by the clock while music plays, alone, in combos or as a whole team, slow or fast to match the song.
 
 ---
 

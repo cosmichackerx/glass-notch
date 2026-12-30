@@ -35,6 +35,7 @@ public sealed class NotchApplicationContext : ApplicationContext
     private SystemTelemetry _telemetry = new();
     private string _lastTelemetryJson = string.Empty;
     private bool _isPaused;
+    private bool _pcBusy;
     private bool _lastChargingState;
     private int _lastBatteryPercent = -1;
     private bool _fullAlertShown;
@@ -57,6 +58,7 @@ public sealed class NotchApplicationContext : ApplicationContext
     private bool _lastCameraInUse;
     private readonly HashSet<char> _removableDrives = [];
     private readonly VisualizerWindow _visualizer;
+    private readonly StageWindow _stage;
     private int _lastVolumePercent = -1;
     private bool _lastMutedState;
     private int _lastBrightnessPercent = -1;
@@ -82,6 +84,7 @@ public sealed class NotchApplicationContext : ApplicationContext
         _notchForm = new NotchForm(_settingsService.ConfigDirectory, devUrl);
         _settingsForm = new SettingsForm(_settingsService.ConfigDirectory, devUrl, _appIcon);
         _visualizer = new VisualizerWindow(_notchForm, _audioLevels);
+        _stage = new StageWindow(_audioLevels);
         _messageWindow = new EventMessageWindow();
 
         _pauseMenuItem = new ToolStripMenuItem("Pause / Hide Notch") { CheckOnClick = true };
@@ -127,6 +130,11 @@ public sealed class NotchApplicationContext : ApplicationContext
             _adSkip.SetWatching(media.HasMedia && AdSkipService.IsBrowserSource(media.SourceApp));
             Broadcast("media:update", WithAdState(media));
             var key = media.HasMedia ? media.Title + "|" + media.Artist : string.Empty;
+            if (_notchForm.IsHandleCreated)
+            {
+                var playing = media is { HasMedia: true, IsPlaying: true };
+                _notchForm.BeginInvoke(() => _stage.SetMusic(playing, key));
+            }
             if (key.Length > 0 && key != _lastTrackKey && !_notchForm.IsDisposed)
             {
                 var first = _lastTrackKey is null;
@@ -372,6 +380,9 @@ public sealed class NotchApplicationContext : ApplicationContext
                 case "window:dragStart":
                     _notchForm.BeginInvoke(() => _notchForm.BeginDrag());
                     break;
+                case "stage:preview":
+                    _notchForm.BeginInvoke(_stage.Preview);
+                    break;
                 case "visualizer:previewBurst":
                     _notchForm.BeginInvoke(_visualizer.PreviewBurst);
                     break;
@@ -606,16 +617,17 @@ public sealed class NotchApplicationContext : ApplicationContext
     // broadcast or the 1s poll notices the change first raises it exactly once.
     private void OnSystemPowerChanged() => RefreshTelemetrySnapshot(initial: false);
 
-    /// <summary>Audio is only captured while a visualizer template is chosen.</summary>
+    /// <summary>Audio is only captured while something moves to it.</summary>
     private void ApplyVisualizerSettings()
     {
         var beatSync = (_settings.DynamicColor.Enabled && _settings.DynamicColor.Mode == "beat")
             || (_settings.Glass.RimCycle is { Enabled: true, Mode: "beat" });
-        if (_settings.Visualizer.Template == "off" && !beatSync) _audioLevels.Stop();
+        if (_settings.Visualizer.Template == "off" && !beatSync && !_settings.Stage.Enabled) _audioLevels.Stop();
         else _audioLevels.Start();
         if (beatSync) { _lastBeatSeen = _audioLevels.BeatCount; _beatTimer.Start(); }
         else _beatTimer.Stop();
         _visualizer.ApplySettings(_settings.Visualizer, _settings.AccentColor, _settings.ReducedMotion);
+        _stage.ApplySettings(_settings.Stage, _settings.ReducedMotion);
     }
 
     private void OnPlugStateChanged(bool pluggedIn)
@@ -796,9 +808,11 @@ public sealed class NotchApplicationContext : ApplicationContext
         };
 
         var tuning = _settings.DisplayTuning;
-        _visualizer.SetFrameRate(onBattery: hasBattery && !charging, saveBattery: tuning.Auto && tuning.SaveBattery, smooth: tuning.Auto);
+        _visualizer.SetFrameRate(onBattery: hasBattery && !charging, saveBattery: tuning.Auto && tuning.SaveBattery, smooth: tuning.Auto, pcBusy: _pcBusy = SystemStatsService.IsBusy(stats.CpuPercent, _pcBusy));
+        _stage.SetFrameRate(hasBattery && !charging && tuning.Auto && tuning.SaveBattery);
 
         _notchForm.SetOverlayHidden(_isPaused || fullscreenBlocked);
+        _stage.SetSuppressed(_isPaused || fullscreenBlocked);
 
         var telemetryEnvelope = JsonSerializer.Serialize(new HostEnvelope<SystemTelemetry>("telemetry:update", _telemetry), JsonOptions);
         if (!string.Equals(telemetryEnvelope, _lastTelemetryJson, StringComparison.Ordinal))
@@ -885,7 +899,10 @@ public sealed class NotchApplicationContext : ApplicationContext
         AppVersion = "1.2.0",
     };
 
-    private void PushAlert(LiveAlert alert) => Broadcast("alert:push", alert);
+    private void PushAlert(LiveAlert alert)
+    {
+        Broadcast("alert:push", alert);
+    }
 
     /// <summary>Send the installed apps to Settings: right away when known, and again after a fresh look.</summary>
     private async Task ScanAppsAsync(bool force)
@@ -1020,6 +1037,7 @@ public sealed class NotchApplicationContext : ApplicationContext
         _audioService.Dispose();
         _audioLevels.Dispose();
         _visualizer.Dispose();
+        _stage.Dispose();
         _mediaService.Dispose();
         _adSkip.Dispose();
         _settingsForm.Dispose();

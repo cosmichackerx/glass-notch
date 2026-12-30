@@ -12,8 +12,7 @@ public sealed class MediaService : IDisposable
     private GlobalSystemMediaTransportControlsSession? _currentSession;
     private readonly SemaphoreSlim _refreshGate = new(1, 1);
     private MediaState _latest = new();
-    private string _lastArtworkKey = string.Empty;
-    private string? _lastArtworkDataUrl;
+    private readonly ArtworkCache _artwork = new();
 
     public async Task InitializeAsync()
     {
@@ -64,13 +63,7 @@ public sealed class MediaService : IDisposable
             }
 
             var artKey = $"{sourceApp}|{title}|{album}";
-            string? artworkDataUrl = _lastArtworkDataUrl;
-            if (!string.Equals(artKey, _lastArtworkKey, StringComparison.Ordinal))
-            {
-                artworkDataUrl = await ReadThumbnailDataUrlAsync(props?.Thumbnail);
-                _lastArtworkKey = artKey;
-                _lastArtworkDataUrl = artworkDataUrl;
-            }
+            var artworkDataUrl = await _artwork.GetAsync(artKey, () => ReadThumbnailDataUrlAsync(props?.Thumbnail));
 
             var duration = Math.Max(0, timeline.EndTime.TotalSeconds - timeline.StartTime.TotalSeconds);
             var position = Math.Clamp((timeline.Position - timeline.StartTime).TotalSeconds, 0, Math.Max(duration, 1));

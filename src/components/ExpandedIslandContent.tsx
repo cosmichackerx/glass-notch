@@ -5,26 +5,26 @@ import {
   Bluetooth,
   BluetoothOff,
   Camera,
-  Clipboard,
   Copy,
   Disc3,
   Pause,
   Play,
   Plug,
   Settings,
+  Settings2,
   SkipBack,
   SkipForward,
   SlidersHorizontal,
   Sun,
-  Trash2,
   Volume2,
   VolumeX,
   Wifi,
   WifiOff,
-  X,
+  type LucideIcon,
 } from 'lucide-react';
 import type {
   ClipboardItem,
+  ClipStyle,
   EffectiveTheme,
   ExpandedTab,
   MediaState,
@@ -33,6 +33,7 @@ import type {
 } from '../types/ipc';
 import { formatClock, formatDateBadge, formatDuration } from '../utils/formatters';
 import { AudioEqualizer } from './AudioEqualizer';
+import { ClipHistory } from './ClipHistory';
 import { QuickLaunchGrid } from './QuickLaunchGrid';
 
 interface ExpandedIslandContentProps {
@@ -61,6 +62,7 @@ interface ExpandedIslandContentProps {
   onCopyClipboardItem: (item: ClipboardItem) => void;
   onDeleteClipboardItem: (id: string) => void;
   onClearClipboard: () => void;
+  onClipStyleChange?: (style: ClipStyle) => void;
   onSnipScreen: () => void;
   onScratchpadChange: (text: string) => void;
   onLaunchApp?: (app: string) => void;
@@ -92,6 +94,7 @@ export function ExpandedIslandContent({
   onCopyClipboardItem,
   onDeleteClipboardItem,
   onClearClipboard,
+  onClipStyleChange,
   onSnipScreen,
   onScratchpadChange,
   onLaunchApp,
@@ -122,14 +125,51 @@ export function ExpandedIslandContent({
   ];
   const tabs = allTabs.filter((t) => t.enabled);
 
-  const toggleButtonStyle = (active: boolean) =>
-    active
-      ? {
-          backgroundColor: `${settings.accentColor}26`,
-          borderColor: `${settings.accentColor}75`,
-          color: isDark ? '#F8FAFC' : '#0F172A',
-        }
-      : undefined;
+  // `active` is left out for plain actions, so they are not announced as toggles
+  const quickTiles: Array<{
+    id: string;
+    label: string;
+    title: string;
+    icon: LucideIcon;
+    active?: boolean;
+    onClick: () => void;
+  }> = [
+    {
+      id: 'wifi',
+      label: telemetry.wifiConnected && telemetry.wifiSsid ? telemetry.wifiSsid : 'Wi-Fi',
+      title: `Wi-Fi: ${telemetry.wifiRadioOn ? telemetry.wifiSsid || 'On' : 'Off'}`,
+      icon: telemetry.wifiRadioOn ? Wifi : WifiOff,
+      active: telemetry.wifiRadioOn,
+      onClick: onToggleWifi,
+    },
+    {
+      id: 'bluetooth',
+      label: 'Bluetooth',
+      title: `Bluetooth: ${telemetry.bluetoothOn ? 'On' : 'Off'}`,
+      icon: telemetry.bluetoothOn ? Bluetooth : BluetoothOff,
+      active: telemetry.bluetoothOn,
+      onClick: onToggleBluetooth,
+    },
+    {
+      id: 'sound',
+      label: 'Sound',
+      title: `Sound: ${telemetry.isMuted ? 'Muted' : 'On'}`,
+      icon: telemetry.isMuted ? VolumeX : Volume2,
+      active: !telemetry.isMuted,
+      onClick: onToggleMute,
+    },
+    { id: 'snip', label: 'Snip', title: 'Snip screen', icon: Camera, onClick: onSnipScreen },
+    {
+      id: 'windows',
+      label: 'Windows',
+      title: 'Open Windows Settings',
+      icon: Settings2,
+      onClick: () => onOpenWindowsSettingsPage('main'),
+    },
+  ].filter(
+    // A PC without the hardware has nothing to switch; a radio that is only turned off stays
+    ({ id }) => (id !== 'wifi' || telemetry.wifiAvailable) && (id !== 'bluetooth' || telemetry.bluetoothAvailable)
+  );
 
   return (
     <div
@@ -186,7 +226,7 @@ export function ExpandedIslandContent({
                   AC
                 </span>
               )}
-              {telemetry.wifiConnected ? (
+              {!telemetry.wifiAvailable ? null : telemetry.wifiConnected ? (
                 <Wifi className="h-3.5 w-3.5" />
               ) : (
                 <WifiOff className="h-3.5 w-3.5 opacity-60" />
@@ -363,158 +403,47 @@ export function ExpandedIslandContent({
               </div>
             </div>
           ) : (
-            /* Graceful No-Media Card with Quick Wi-Fi, Bluetooth, Mute Pills */
-            <div className={`flex flex-1 flex-col justify-between rounded-2xl p-3.5 ${surfaceCard}`}>
-              <div className="flex items-start justify-between">
-                <div>
-                  <div className="tabular-nums text-[26px] font-semibold leading-none tracking-[-0.03em]">
-                    {formatClock(now, settings.timeFormat)}
-                  </div>
-                  <div className={`mt-1.5 text-[12px] font-medium ${mutedText}`}>
-                    {formatDateBadge(now)}
-                    {telemetry.wifiConnected && telemetry.wifiSsid ? ` · ${telemetry.wifiSsid}` : ''}
-                  </div>
-                </div>
-                <div
-                  className={`flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                    isDark ? 'bg-white/[0.08] text-slate-300' : 'bg-slate-900/6 text-slate-700'
-                  }`}
-                >
-                  <Disc3 className="h-3.5 w-3.5 opacity-70" />
-                  No Media Playing
-                </div>
+            /* Graceful No-Media Card: a calm clock face (toggles and sliders live in Controls) */
+            <div className={`relative flex flex-1 flex-col items-center justify-center rounded-2xl p-3.5 ${surfaceCard}`}>
+              <div className="tabular-nums text-[44px] font-semibold leading-none tracking-[-0.03em]">
+                {formatClock(now, settings.timeFormat)}
               </div>
-
-              {/* Quick inline toggles + volume bar */}
-              <div className="flex flex-col gap-2.5 pt-1">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onToggleWifi}
-                    aria-pressed={telemetry.wifiRadioOn}
-                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
-                    style={toggleButtonStyle(telemetry.wifiRadioOn)}
-                  >
-                    {telemetry.wifiRadioOn ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-                    Wi-Fi {telemetry.wifiRadioOn ? 'On' : 'Off'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onToggleBluetooth}
-                    aria-pressed={telemetry.bluetoothOn}
-                    className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
-                    style={toggleButtonStyle(telemetry.bluetoothOn)}
-                  >
-                    {telemetry.bluetoothOn ? <Bluetooth className="h-3 w-3" /> : <BluetoothOff className="h-3 w-3" />}
-                    Bluetooth {telemetry.bluetoothOn ? 'On' : 'Off'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onSnipScreen}
-                    className={`ml-auto flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
-                  >
-                    <Camera className="h-3 w-3" />
-                    Snip
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onToggleMute}
-                    aria-label={telemetry.isMuted ? 'Unmute' : 'Mute'}
-                    className={`flex h-7 w-7 items-center justify-center rounded-full ${subtleBtn}`}
-                  >
-                    {telemetry.isMuted ? <VolumeX className="h-3.5 w-3.5 text-rose-400" /> : <Volume2 className="h-3.5 w-3.5" />}
-                  </button>
-                  <input
-                    type="range"
-                    aria-label="System volume"
-                    min={0}
-                    max={100}
-                    value={telemetry.isMuted ? 0 : telemetry.volumePercent}
-                    onChange={(e) => onVolumeChange(Number(e.target.value))}
-                    className="glass-slider flex-1"
-                    style={{
-                      background: `linear-gradient(90deg, ${settings.accentColor} ${
-                        telemetry.isMuted ? 0 : telemetry.volumePercent
-                      }%, ${isDark ? 'rgba(255,255,255,0.16)' : 'rgba(15,23,42,0.16)'} ${
-                        telemetry.isMuted ? 0 : telemetry.volumePercent
-                      }%)`,
-                      borderRadius: 9999,
-                      height: 4,
-                    }}
-                  />
-                  <span className={`tabular-nums w-8 text-right text-[11px] font-semibold ${mutedText}`}>
-                    {telemetry.isMuted ? 'Mute' : `${telemetry.volumePercent}%`}
-                  </span>
-                </div>
+              <div className={`mt-2 text-[12px] font-medium ${mutedText}`}>{formatDateBadge(now)}</div>
+              <div
+                className={`mt-4 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                  isDark ? 'bg-white/[0.08] text-slate-300' : 'bg-slate-900/6 text-slate-700'
+                }`}
+              >
+                <Disc3 className="h-3.5 w-3.5 opacity-70" />
+                No Media Playing
               </div>
+              <button
+                type="button"
+                onClick={onSnipScreen}
+                aria-label="Snip screen"
+                title="Snip screen"
+                className={`absolute bottom-3 right-3 flex h-8 w-8 items-center justify-center rounded-full transition-colors ${surfaceCard} ${subtleBtn}`}
+              >
+                <Camera className="h-3.5 w-3.5" />
+              </button>
             </div>
           )}
         </div>
       )}
 
       {activeTab === 'clipboard' && (
-        <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2 overflow-hidden">
-          <div className={`flex flex-1 flex-col rounded-2xl p-2.5 ${surfaceCard}`}>
-            {clipboardItems.length === 0 ? (
-              <div className="flex flex-1 flex-col items-center justify-center gap-1.5 text-center">
-                <Clipboard className="h-6 w-6 opacity-75" style={{ color: settings.accentColor }} />
-                <div className="text-[12px] font-semibold">Clipboard History Empty</div>
-                <div className={`text-[11px] ${mutedText}`}>
-                  Copy text anywhere in Windows and it appears here for 1-click reuse
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="glass-scroll flex flex-1 flex-col gap-1.5 overflow-y-auto pr-1">
-                  {clipboardItems.map((item) => (
-                    <div
-                      key={item.id}
-                      className={`group flex items-center justify-between gap-2 rounded-xl px-2.5 py-1.5 ${
-                        isDark ? 'bg-white/[0.05] hover:bg-white/[0.09]' : 'bg-white/60 hover:bg-white/90'
-                      }`}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => onCopyClipboardItem(item)}
-                        className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                        title="Click to copy back to clipboard"
-                      >
-                        <Copy className="h-3.5 w-3.5 shrink-0 opacity-65" style={{ color: settings.accentColor }} />
-                        <span className={`truncate font-medium ${largeText ? 'text-[13px]' : 'text-[12px]'}`}>
-                          {item.preview}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onDeleteClipboardItem(item.id)}
-                        aria-label={`Delete snippet ${item.preview}`}
-                        className={`rounded-full p-1 hover:text-rose-400 ${subtleBtn}`}
-                      >
-                        <X className="h-3 w-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-                <div className="mt-1.5 flex items-center justify-between pt-1">
-                  <span className={`text-[10px] font-medium ${mutedText}`}>
-                    Click any snippet to copy
-                  </span>
-                  <button
-                    type="button"
-                    onClick={onClearClipboard}
-                    className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold hover:text-rose-400 ${subtleBtn}`}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    Clear History
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+        <ClipHistory
+          items={clipboardItems}
+          style={settings.clipStyle}
+          now={now}
+          accentColor={settings.accentColor}
+          isDark={isDark}
+          largeText={largeText}
+          onStyleChange={(style) => onClipStyleChange?.(style)}
+          onCopy={onCopyClipboardItem}
+          onDelete={onDeleteClipboardItem}
+          onClear={onClearClipboard}
+        />
       )}
 
       {activeTab === 'launch' && onLaunchApp && (
@@ -523,61 +452,34 @@ export function ExpandedIslandContent({
 
       {activeTab === 'tools' && (
         <div className="mt-2.5 flex flex-1 flex-col justify-between gap-2 overflow-hidden">
-          {/* 2x2 Windows Quick Settings Toggle Grid */}
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              onClick={onToggleWifi}
-              aria-pressed={telemetry.wifiRadioOn}
-              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
-              style={toggleButtonStyle(telemetry.wifiRadioOn)}
-            >
-              <span className="flex min-w-0 items-center gap-1.5 truncate">
-                {telemetry.wifiRadioOn ? <Wifi className="h-3.5 w-3.5 shrink-0" /> : <WifiOff className="h-3.5 w-3.5 shrink-0" />}
-                <span className="truncate">{telemetry.wifiConnected && telemetry.wifiSsid ? telemetry.wifiSsid : 'Wi-Fi'}</span>
-              </span>
-              <span className="text-[9px] uppercase opacity-75">{telemetry.wifiRadioOn ? 'On' : 'Off'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleBluetooth}
-              aria-pressed={telemetry.bluetoothOn}
-              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
-              style={toggleButtonStyle(telemetry.bluetoothOn)}
-            >
-              <span className="flex items-center gap-1.5 truncate">
-                {telemetry.bluetoothOn ? <Bluetooth className="h-3.5 w-3.5 shrink-0" /> : <BluetoothOff className="h-3.5 w-3.5 shrink-0" />}
-                <span>Bluetooth</span>
-              </span>
-              <span className="text-[9px] uppercase opacity-75">{telemetry.bluetoothOn ? 'On' : 'Off'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleMute}
-              aria-pressed={!telemetry.isMuted}
-              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
-              style={toggleButtonStyle(!telemetry.isMuted)}
-            >
-              <span className="flex items-center gap-1.5 truncate">
-                {telemetry.isMuted ? <VolumeX className="h-3.5 w-3.5 shrink-0 text-rose-400" /> : <Volume2 className="h-3.5 w-3.5 shrink-0" />}
-                <span>Sound</span>
-              </span>
-              <span className="text-[9px] uppercase opacity-75">{telemetry.isMuted ? 'Mute' : 'On'}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onSnipScreen}
-              className={`flex items-center justify-between gap-1 rounded-xl border px-2.5 py-2 text-[11px] font-semibold transition-colors ${surfaceCard} ${subtleBtn}`}
-            >
-              <span className="flex items-center gap-1.5 truncate">
-                <Camera className="h-3.5 w-3.5 shrink-0" style={{ color: settings.accentColor }} />
-                <span>Snip</span>
-              </span>
-              <span className="text-[9px] opacity-65">Win</span>
-            </button>
+          {/* One row of small round quick-settings buttons, filled with the accent colour when on */}
+          <div className="grid gap-1" style={{ gridTemplateColumns: `repeat(${quickTiles.length}, minmax(0, 1fr))` }}>
+            {quickTiles.map(({ id, label, title, icon: Icon, active, onClick }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={onClick}
+                aria-pressed={active}
+                title={title}
+                className="group flex min-w-0 flex-col items-center gap-1 rounded-xl"
+              >
+                <span
+                  className={`flex h-9 w-9 items-center justify-center rounded-full transition group-active:scale-90 ${
+                    active
+                      ? 'text-slate-950 shadow-sm group-hover:brightness-110'
+                      : isDark
+                        ? 'bg-white/10 text-slate-200 group-hover:bg-white/16'
+                        : 'bg-slate-900/[0.08] text-slate-700 group-hover:bg-slate-900/14'
+                  }`}
+                  style={active ? { backgroundColor: settings.accentColor } : undefined}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className={`w-full truncate text-center text-[10px] font-medium leading-tight ${mutedText}`}>
+                  {label}
+                </span>
+              </button>
+            ))}
           </div>
 
           {/* System Volume & Brightness Sliders */}
@@ -649,8 +551,8 @@ export function ExpandedIslandContent({
             </div>
           </div>
 
-          {/* Quick Scratchpad + Windows Settings shortcut */}
-          <div className={`flex flex-1 items-center gap-2 rounded-2xl px-3 py-1.5 ${surfaceCard}`}>
+          {/* Quick Scratchpad */}
+          <div className={`flex flex-1 rounded-2xl px-3 py-2 ${surfaceCard}`}>
             <textarea
               aria-label="Quick scratchpad"
               value={settings.scratchpad}
@@ -660,16 +562,6 @@ export function ExpandedIslandContent({
                 isDark ? 'text-slate-100' : 'text-slate-900'
               }`}
             />
-            <button
-              type="button"
-              onClick={() => onOpenWindowsSettingsPage('main')}
-              className={`shrink-0 rounded-lg px-2 py-1 text-[10px] font-semibold ${
-                isDark ? 'bg-white/10 hover:bg-white/16' : 'bg-slate-900/[0.08] hover:bg-slate-900/14'
-              }`}
-              title="Open Windows Settings"
-            >
-              Win Settings
-            </button>
           </div>
         </div>
       )}

@@ -2,6 +2,22 @@
 
 All notable changes to **Glass Notch** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Music stage:** dancers on the taskbar by the clock while music plays: four flying dragons that breathe fire and eight anime heroes. **Match the song** picks one for you; **Random** brings singles, duos, combos or the whole team, changing with the song or when the beat shifts. Slow moves for calm music, jumps and air guitar for fast music, and group routines such as waves, solos and duels. They leave when the music stops, and step aside for notifications and quick settings. Off by default, in Settings > Music stage.
+- **Clip styles:** List, Cards and Compact, switched from the Clips tab. The history scrolls and keeps 40 snippets instead of 12.
+
+### Performance
+- **About half the processor time and memory while music plays.** The equalizer, rim light and glass grain no longer redraw the whole island 60 times a second, and colour changes take fewer steps.
+- When the PC is busy (over 80%), the visualizer runs at 30 frames a second and whole-screen bursts wait until it is free again.
+- `scripts/build.ps1` works while Glass Notch is running.
+
+### Changed
+- **Controls** is one row of small round buttons. Wi-Fi and Bluetooth are hidden on a PC that does not have them.
+- **Spectrum Skirt** bars now run all the way round the island, a full circle around the orb, with round ends.
+- **Now Playing** without music is a clock; Wi-Fi, Bluetooth and the volume bar live in Controls.
+
 ## [1.2.0] — 2026-12-25
 
 ### Changed

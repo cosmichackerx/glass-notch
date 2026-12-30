@@ -100,7 +100,7 @@ describe('glass studio, readouts and live info', () => {
       isNativeHost: true,
     };
     const { rerender } = render(<GlassSurface {...props} rim="prism">x</GlassSurface>);
-    expect(screen.getByTestId('glass-rim').style.background).toContain('conic-gradient');
+    expect((screen.getByTestId('glass-rim').firstElementChild as HTMLElement).style.background).toContain('conic-gradient');
     rerender(<GlassSurface {...props} rim="none">x</GlassSurface>);
     expect(screen.queryByTestId('glass-rim')).not.toBeInTheDocument();
   });

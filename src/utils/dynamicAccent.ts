@@ -10,6 +10,8 @@ export const BEAT_EVENT = 'glassnotch:beat';
 
 const TRANSITION_MS = 900;
 const BEAT_TRANSITION_MS = 260;
+/** Every step of a fade repaints the whole island, so it takes few of them. */
+const FADE_STEP_MS = 60;
 
 function mix(from: string, to: string, t: number): string {
   const a = hexToRgb(from);
@@ -41,10 +43,13 @@ export function useDynamicAccent(settings: NotchSettings, media: MediaState): st
       return;
     }
     const start = performance.now();
+    let last = start;
     const step = (now: number) => {
       const t = Math.min(1, (now - start) / duration);
-      const eased = 1 - Math.pow(1 - t, 3);
-      setShown(mix(from, target, eased));
+      if (t >= 1 || now - last >= FADE_STEP_MS) {
+        last = now;
+        setShown(mix(from, target, 1 - Math.pow(1 - t, 3)));
+      }
       if (t < 1) rafRef.current = requestAnimationFrame(step);
     };
     rafRef.current = requestAnimationFrame(step);

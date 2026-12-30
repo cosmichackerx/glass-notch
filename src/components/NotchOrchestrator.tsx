@@ -299,20 +299,15 @@ export function NotchOrchestrator({
     suppressClickRef.current = false;
     if (!isNativeHost || e.button !== 0 || isInteractiveTarget(e.target)) return;
     pressRef.current = { x: e.screenX, y: e.screenY };
+    // A quick drag leaves the small pill before its first move arrives, so follow the press on the whole window
+    const follow = (ev: PointerEvent) => {
+      trackPress(ev);
+      if (!pressRef.current) window.removeEventListener('pointermove', follow);
+    };
+    window.addEventListener('pointermove', follow);
   };
 
-  const handlePointerUpCapture = () => {
-    pressRef.current = null;
-  };
-
-  const handlePointerMove = (e: React.PointerEvent) => {
-    // Pointer is over the notch after a drag: cancel the post-drag collapse; normal leave handling resumes
-    if (postDragCollapsePendingRef.current && collapseTimer.current !== null) {
-      window.clearTimeout(collapseTimer.current);
-      collapseTimer.current = null;
-    }
-    postDragCollapsePendingRef.current = false;
-
+  const trackPress = (e: Pick<PointerEvent, 'buttons' | 'screenX' | 'screenY'>) => {
     const press = pressRef.current;
     if (!press || draggingRef.current) return;
     if ((e.buttons & 1) === 0) {
@@ -326,6 +321,20 @@ export function NotchOrchestrator({
     draggingRef.current = true;
     suppressClickRef.current = true;
     onDispatchCommand({ type: 'window:dragStart' });
+  };
+
+  const handlePointerUpCapture = () => {
+    pressRef.current = null;
+  };
+
+  const handlePointerMove = (e: React.PointerEvent) => {
+    // Pointer is over the notch after a drag: cancel the post-drag collapse; normal leave handling resumes
+    if (postDragCollapsePendingRef.current && collapseTimer.current !== null) {
+      window.clearTimeout(collapseTimer.current);
+      collapseTimer.current = null;
+    }
+    postDragCollapsePendingRef.current = false;
+    trackPress(e);
   };
 
   const handleClickCapture = (e: React.MouseEvent) => {
@@ -506,6 +515,9 @@ export function NotchOrchestrator({
                         onDispatchCommand({ type: 'clipboard:copy', id: item.id, text: item.text })
                       }
                       onDeleteClipboardItem={(id) => onDispatchCommand({ type: 'clipboard:delete', id })}
+                      onClipStyleChange={(clipStyle) =>
+                        onDispatchCommand({ type: 'settings:save', settings: { ...snapshot.settings, clipStyle } })
+                      }
                       onClearClipboard={() => onDispatchCommand({ type: 'clipboard:clear' })}
                       onSnipScreen={() => onDispatchCommand({ type: 'tools:snip' })}
                       onScratchpadChange={(text) => onDispatchCommand({ type: 'scratchpad:save', text })}
